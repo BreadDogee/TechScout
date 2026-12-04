@@ -50,15 +50,29 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
 
     @asynccontextmanager
     async def lifespan(app):
-        pool = None
+        pool = cache = broker = None
         try:
             if s.backend == "postgres" and repository is None:
                 import asyncpg
                 from techscout.adapters.postgres import PostgresRepository
                 pool = await asyncpg.create_pool(s.database_url.get_secret_value(), min_size=1, max_size=10, command_timeout=5)
                 app.state.repository = PostgresRepository(pool)
+            if s.cache_url.get_secret_value():
+                from redis.asyncio import Redis
+                cache = Redis.from_url(s.cache_url.get_secret_value(), socket_timeout=1)
+            app.state.parser = interpreter(cache)
+            if s.async_import:
+                if s.backend != "postgres":
+                    raise ValueError("Async import requires durable PostgreSQL")
+                from techscout.adapters.broker import Broker
+                broker = Broker(s.broker_url.get_secret_value())
+                app.state.broker = broker
             yield
         finally:
+            if broker:
+                await broker.close()
+            if cache:
+                await cache.aclose()
             if pool:
                 await pool.close()
 
@@ -172,8 +186,8 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
             raise HTTPException(404, "Модель не найдена")
         return {"id": model_id, "is_active": False}
 
-    @app.post("/v1/imports", status_code=201, response_model=ImportReport)
-    async def upload(file: UploadFile = File(...), kind: str = Form("catalog"), authorization: str | None = Header(None)):
+    @app.post("/v1/imports", status_code=201, response_model=ImportReport, responses={202: {"model": ImportReport}})
+    async def upload(response: Response, file: UploadFile = File(...), kind: str = Form("catalog"), authorization: str | None = Header(None)):
         actor = admin_from_header(secret, authorization)
         if kind not in {"catalog", "offers"} or not (file.filename or "").lower().endswith(".csv"):
             raise HTTPException(422, "Требуется CSV и тип catalog/offers")
@@ -187,6 +201,14 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
         ident = str(uuid4())
         repo = app.state.repository
         await repo.create_import(ident, kind, text, file.filename or "import.csv", actor)
+        if s.async_import:
+            # Publication is best effort; the worker's pending scan restores any lost wakeup.
+            try:
+                await app.state.broker.publish(ident)
+            except Exception:
+                log.warning("import_wakeup_unavailable")
+            response.status_code = 202
+            return ImportReport(id=ident, status="uploaded")
         return await repo.process_import(ident)
 
     @app.get("/v1/imports/{import_id}", response_model=ImportReport)
