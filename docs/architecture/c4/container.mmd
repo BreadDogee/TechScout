@@ -1,0 +1,14 @@
+flowchart TB
+ B["Покупатель · человек"] -->|HTTPS| F
+ A["Администратор · человек"] -->|HTTPS| F
+ subgraph T[TechScout]
+ F["Браузер · Vue 3 / Vite 6 · ЛР 8"] -->|"HTTPS / JSON"| API["API · Python 3.13 / FastAPI · ЛР 3\nМодули: профиль, подбор, каталог, загрузки, доступ"]
+ API -->|"SQL / TCP"| DB[("PostgreSQL 17 · ЛР 4А")]
+ API -->|"Redis protocol · необязательный кеш"| K[("Valkey 8 · ЛР 6А")]
+ API -->|"AMQP: ImportUploaded после фиксации"| MQ[("RabbitMQ 4 · ЛР 6А")]
+ MQ -->|"AMQP: ImportUploaded"| W["Worker · Python 3.13 · ЛР 6А\nтот же код; отдельный процесс"]
+ W -->|"SQL / TCP: транзакция импорта"| DB
+ end
+ API -->|"HTTPS / JSON: распознать"| O["OpenRouter · внешняя система"]
+ M["Сбор метрик"] -->|"HTTP GET /metrics"| API
+ H["Внешняя проверка"] -->|"HTTP GET /health"| API
