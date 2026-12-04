@@ -1,6 +1,15 @@
-# Архитектурные решения
+# ADR — указатель
+Все записи — предлагаемые решения, не протокол уже состоявшегося согласования.
 
-- [0001-record-architecture-decisions](0001-record-architecture-decisions.md)
-- [0002-backend-language](0002-backend-language.md)
-- [0003-architecture-style](0003-architecture-style.md)
-- [0004-authentication-strategy](0004-authentication-strategy.md)
+| ADR | Решение | Статус |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Фиксировать решения | предложено |
+| [0002](0002-backend-language.md) | Python и FastAPI | предложено |
+| [0003](0003-architecture-style.md) | Модульный монолит + worker | предложено |
+| [0004](0004-authentication-strategy.md) | Доступ только администратору | предложено |
+| [0005](0005-import-and-cache.md) | Асинхронность и кеш по необходимости | предложено |
+| [0006](0006-data-access.md) | SQL и миграции | предложено |
+| [0007](0007-observability.md) | Наблюдаемость | предложено |
+| [0008](0008-frontend-stack.md) | Vue и контракт | предложено |
+| [0009](0009-architectural-refactoring.md) | Раздельные форматы загрузки | предложено |
+| [0010](0010-token-revocation.md) | Отзыв маркеров | предложено |
