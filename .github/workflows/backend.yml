@@ -3,6 +3,17 @@ on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: techscout
+          POSTGRES_PASSWORD: techscout
+          POSTGRES_DB: techscout_test
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U techscout" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://techscout:techscout@localhost:5432/techscout_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -10,4 +21,10 @@ jobs:
           python-version: '3.13'
       - run: pip install -e . pytest pytest-asyncio pytest-cov httpx ruff
       - run: ruff check src tests
+      - run: |
+          export TECHSCOUT_DATABASE_URL="$TEST_DATABASE_URL"
+          for round in 1 2 3; do
+            alembic upgrade head && alembic downgrade base || exit 1
+          done
+          alembic upgrade head
       - run: pytest -q
