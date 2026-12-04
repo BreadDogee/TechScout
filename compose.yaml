@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: techscout
+      POSTGRES_USER: techscout
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-techscout}
+    ports:
+    - 127.0.0.1:${TECHSCOUT_DB_PORT:-5432}:5432
+    volumes:
+    - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -U techscout
+      interval: 3s
+      timeout: 3s
+      retries: 15
+  migrate:
+    build: .
+    command:
+    - alembic
+    - upgrade
+    - head
+    environment:
+      TECHSCOUT_DATABASE_URL: postgresql://techscout:${POSTGRES_PASSWORD:-techscout}@db:5432/techscout
+    depends_on:
+      db:
+        condition: service_healthy
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      TECHSCOUT_ENVIRONMENT: development
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+    - 127.0.0.1:${TECHSCOUT_API_PORT:-8080}:8080
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request; urllib.request.urlopen('http://localhost:8080/health')
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  pgdata: null
