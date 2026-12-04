@@ -16,6 +16,15 @@ class Settings(BaseSettings):
     admin_password: SecretStr = SecretStr("")
     openrouter_key: SecretStr = SecretStr("")
     openrouter_model: str = "google/gemini-3.1-flash-lite"
+    ollama_url: str = ""
+    ollama_model: str = ""
+    ollama_web_key: SecretStr = SecretStr("")
+    browser_search_url: str = ""
+    gemini_search_key: SecretStr = SecretStr("")
+    brave_search_key: SecretStr = SecretStr("")
+    tavily_search_key: SecretStr = SecretStr("")
+    parserdata_token: SecretStr = SecretStr("")
+    gemini_search_model: str = "gemini-2.5-flash"
     cache_url: SecretStr = SecretStr("")
     broker_url: SecretStr = SecretStr("")
     async_import: bool = False

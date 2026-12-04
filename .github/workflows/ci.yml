@@ -1,0 +1,38 @@
+name: Checks
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: techscout
+          POSTGRES_PASSWORD: techscout
+          POSTGRES_DB: techscout_test
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U techscout" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TECHSCOUT_DATABASE_URL: postgresql://techscout:techscout@localhost:5432/techscout_test
+      TEST_DATABASE_URL: postgresql://techscout:techscout@localhost:5432/techscout_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.13'}
+      - run: pip install -e . pytest pytest-asyncio pytest-cov ruff pyyaml
+      - run: ruff check src tests
+      - run: |
+          for i in 1 2 3; do alembic upgrade head && alembic downgrade base || exit 1; done
+          alembic upgrade head
+      - run: pytest --cov=techscout.domain --cov-report=term-missing --cov-fail-under=70
+      - run: python scripts/check_boundaries.py
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - working-directory: frontend
+        run: npm ci
+      - working-directory: frontend
+        run: npm run schemas && git diff --exit-code src/api/schemas.js && npm run test && npm run build
