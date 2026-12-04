@@ -1,0 +1,48 @@
+model,region,field,value,source_url
+Vivo X200 Ultra,cn,telephoto,5,https://www.vivo.com.cn/vivo/x200ultra/
+Vivo X200 Ultra,cn,telephoto_details,"200 Мп, Samsung HP9, 1/1,4″, 85 мм и оптическая стабилизация",https://www.vivo.com.cn/vivo/x200ultra/
+Vivo X200 Ultra,cn,front_camera,4,https://www.notebookcheck.net/Camera-comparison-with-the-best-smartphones-of-2025-Xiaomi-is-a-complete-failure-at-night.1057053.0.html
+Vivo X200 Ultra,cn,front_camera_details,"Высокая резкость в сравнительном тесте селфи, в том числе по краям кадра.",https://www.notebookcheck.net/Camera-comparison-with-the-best-smartphones-of-2025-Xiaomi-is-a-complete-failure-at-night.1057053.0.html
+Vivo X300 Ultra,global,front_camera,4,https://shop.vivo.com/in/product/10348
+Vivo X300 Ultra,global,front_camera_details,50 Мп с автофокусом,https://shop.vivo.com/in/product/10348
+Vivo X300 Ultra,global,telephoto,5,https://shop.vivo.com/in/product/10348
+Vivo X300 Ultra,global,telephoto_details,200 Мп с оптической стабилизацией,https://shop.vivo.com/in/product/10348
+Apple iPhone 18 Pro,global,front_camera,4,https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro,global,front_camera_details,"18 Мп, автофокус и 4K Dolby Vision до 60 кадр/с.",https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro Max,global,front_camera,4,https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro Max,global,front_camera_details,"18 Мп, автофокус и 4K Dolby Vision до 60 кадр/с.",https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro,global,lidar,true,https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro Max,global,lidar,true,https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro,global,fingerprint,false,https://www.apple.com/iphone-18-pro/specs/
+Apple iPhone 18 Pro Max,global,fingerprint,false,https://www.apple.com/iphone-18-pro/specs/
+OPPO Find X9 Ultra,global,front_camera,4,https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,front_camera_details,"50 Мп с автофокусом, 4K до 60 кадр/с.",https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,telephoto_details,"Два телеобъектива с оптической стабилизацией. 200 Мп для приближения 3× и 50 Мп для 10×.",https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,infrared,true,https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,fingerprint,true,https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,wireless_charging,true,https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X9 Ultra,global,wireless_watts,50,https://www.oppo.com/en/smartphones/series-find-x/find-x9-ultra/specs/
+OPPO Find X10 Pro Max,global,front_camera,4,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,front_camera_details,"50 Мп с автофокусом, 4K до 60 кадр/с.",https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,telephoto,5,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,telephoto_details,200 Мп при 3× с оптической стабилизацией,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,fingerprint,true,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,wireless_charging,true,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+OPPO Find X10 Pro Max,global,wireless_watts,50,https://www.oppo.com/en/smartphones/series-find-x/find-x10-pro-max/specs/
+Vivo X300 Pro,global,infrared,true,https://www.vivo.com/en/products/param/x300-pro
+Vivo X300 Pro,global,esim,true,https://www.vivo.com/en/products/param/x300-pro
+Vivo X300 Pro,global,wireless_charging,true,https://www.vivo.com/en/products/param/x300-pro
+Vivo X300 Pro,global,wireless_watts,40,https://www.vivo.com/en/products/param/x300-pro
+Samsung Galaxy S26 Ultra,global,front_camera,4,https://www.notebookcheck.net/Blocks-prying-eyes-Samsung-Galaxy-S26-Ultra-review.1278349.0.html
+Samsung Galaxy S26 Ultra,global,front_camera_details,"12 Мп, автофокус и видео UHD до 60 кадр/с. В обзоре отмечена избыточная резкость.",https://www.notebookcheck.net/Blocks-prying-eyes-Samsung-Galaxy-S26-Ultra-review.1278349.0.html
+Samsung Galaxy S26 Ultra,global,pwm_modulation_pct,13.99,https://www.notebookcheck.net/Blocks-prying-eyes-Samsung-Galaxy-S26-Ultra-review.1278349.0.html
+Samsung Galaxy S26 Ultra,global,pwm_note,"Глубина 13,99% при 240 Гц в тесте Notebookcheck.",https://www.notebookcheck.net/Blocks-prying-eyes-Samsung-Galaxy-S26-Ultra-review.1278349.0.html
+OnePlus 16,cn,pwm_modulation_pct,13,https://www.notebookcheck.net/OnePlus-16-smartphone-review-A-new-generation-flagship-phone-with-spectacular-battery-life.1445226.0.html
+OnePlus 16,cn,pwm_note,Глубина 13% при 153 Гц в тесте Notebookcheck.,https://www.notebookcheck.net/OnePlus-16-smartphone-review-A-new-generation-flagship-phone-with-spectacular-battery-life.1445226.0.html
+OnePlus 16,cn,speakers,4,https://www.notebookcheck.net/OnePlus-16-smartphone-review-A-new-generation-flagship-phone-with-spectacular-battery-life.1445226.0.html
+OnePlus 16,cn,wireless_charging,true,https://www.notebookcheck.net/OnePlus-16-smartphone-review-A-new-generation-flagship-phone-with-spectacular-battery-life.1445226.0.html
+OnePlus 16,cn,wireless_watts,50,https://www.notebookcheck.net/OnePlus-16-smartphone-review-A-new-generation-flagship-phone-with-spectacular-battery-life.1445226.0.html
+Vivo iQOO 15,cn,pwm_modulation_pct,19,https://www.notebookcheck.net/Android-smartphone-with-spectacular-hardware-at-a-bargain-price-Vivo-iQOO-15-review.1201656.0.html
+Vivo iQOO 15,cn,pwm_note,"Глубина 19% при 561,3 Гц в тесте Notebookcheck.",https://www.notebookcheck.net/Android-smartphone-with-spectacular-hardware-at-a-bargain-price-Vivo-iQOO-15-review.1201656.0.html
+Xiaomi 17 Max,cn,pwm_modulation_pct,10,https://www.notebookcheck.net/Affordable-Leica-phone-with-a-huge-battery-takes-on-the-top-tier-Xiaomi-17-Max-Smartphone-Review.1379116.0.html
+Xiaomi 17 Max,cn,pwm_note,"Глубина 10% при 119,7 Гц. Notebookcheck отмечает низкую частоту.",https://www.notebookcheck.net/Affordable-Leica-phone-with-a-huge-battery-takes-on-the-top-tier-Xiaomi-17-Max-Smartphone-Review.1379116.0.html

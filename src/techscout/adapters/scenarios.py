@@ -12,7 +12,7 @@ SCENARIO_PATTERNS = {
     "gaming": r"\bигров\w+\b|\bгейминг\w*\b|(?:активн\w+\s+охлажден\w*|встроенн\w+\s+вентилятор\w*)",
     "gaming_general": r"\bдля игр(?:ы)?\b",
     "compact": r"\bкомпакт\w*\b|небольш\w+\s+(?:телефон\w*|смартфон\w*)",
-    "pwm": r"\bшим\b|\bpwm\b|пульсаци\w*\s+экрана",
+    "pwm": r"\b(?:шим|pwm)\b|\b(?:пульсаци|мерцани)\w*\s+(?:экрана|дисплея)",
     "ram": r"(?:работ\w+|быстродейств\w+|управлен\w+)\s+(?:с\s+)?(?:озу|оперативн\w+\s+памят\w+)|удержан\w+\s+приложен\w+",
     "os_speed": r"быстродейств\w+\s+(?:ос|оболочк\w+)|(?:быстр\w+|плавн\w+)\s+(?:ос|оболочк\w+)",
     "balance": r"\b(?:лучш\w+|отличн\w+|хорош\w+)\s+баланс\b|\bсбалансирован\w+\s+смартфон",
@@ -40,15 +40,18 @@ SCENARIO_FACTS = {
 
 
 def simple_scenario(text: str):
-    cleaned = text.casefold().replace("ё", "е")
+    cleaned = " ".join(text.casefold().replace("ё", "е").split())
     for name, pattern in SCENARIO_PATTERNS.items():
         match = re.search(pattern, cleaned)
         if not match:
             continue
         rest = cleaned[:match.start()] + " " + cleaned[match.end():]
         rest = re.sub(r"\b(?:у каких|у кого|лучш\w*|лидер\w*|максимальн\w*|сам\w*|маленьк\w*|минимальн\w*|низк\w*|"
-                      r"телефон\w*|смартфон\w*|экран\w*|сейчас|щас|по|возможност\w*|рекомендуй|посоветуй|нужен)\b", "", rest)
-        if not rest.strip(" ?.,!"):
+                      r"телефон\w*|смартфон\w*|экран\w*|диспле\w*|сейчас|щас|по|для|с|у|"
+                      r"возможност\w*|рекомендуй|посоветуй|подбери|покажи|нуж\w*)\b", "", rest)
+        if name == "pwm":
+            rest = re.sub(r"\b(?:глубин\w*|амплитуд\w*|уров(?:ень|н\w+)|модуляци\w*|минимум)\b", "", rest)
+        if not rest.strip(" ?.,!:;—-"):
             return name
     return None
 

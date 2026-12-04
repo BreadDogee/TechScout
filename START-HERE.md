@@ -2,7 +2,7 @@
 
 ## Первый запуск на Windows
 
-1. Распакуйте ZIP и откройте PowerShell в папке `TechScout`, где лежит `compose.yaml`. Установите и запустите Docker Desktop в режиме Linux-контейнеров. [Docker Desktop для Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
+1. Откройте PowerShell в папке `TechScout`, где лежит `compose.yaml`. Установите и запустите Docker Desktop в режиме Linux-контейнеров. [Docker Desktop для Windows](https://docs.docker.com/desktop/setup/install/windows-install/)
 2. Для подбора по произвольному описанию и добавления модели по названию установите Ollama и загрузите Gemma. После перезагрузки откройте Ollama из меню «Пуск». Docker Desktop запускает контейнеры TechScout, а Ollama запускается отдельно. [Ollama для Windows](https://ollama.com/download/windows) · [Gemma 4](https://ollama.com/library/gemma4)
 
    ```powershell
@@ -47,4 +47,4 @@
 - Чтобы изменить код, правьте `src` и `frontend`, затем выполните повторную сборку той же командой. Для диагностики используйте `docker compose -p techscout logs --tail 80 api browser frontend`.
 - При первом запуске создаётся свежая база из CSV. Принятые изображения диаграмм лежат в `docs/accepted`.
 
-Для проверки подбора используйте «S26 Ultra» или «лидер по фото и видео возможностям». При наличии нескольких вариантов можно перелистывать и скрывать карточки. У моделей с двумя версиями переключатель CN / GL меняет характеристики и цену выбранной версии.
+Для проверки подбора используйте «лучшая автономность», «низкий ШИМ» или «S26 Ultra». При наличии нескольких вариантов можно перелистывать и скрывать карточки. У моделей с двумя версиями переключатель CN / GL меняет характеристики и цену выбранной версии.

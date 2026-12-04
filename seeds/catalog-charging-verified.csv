@@ -1,0 +1,5 @@
+model,region,wireless_charging,wireless_watts,source_url
+POCO X7 Pro,global,false,0,https://www.mi.com/global/support/faq/details/KA-528019/
+POCO F8 Pro,global,false,0,https://www.mi.com/global/support/faq/details/KA-628083/
+POCO X8 Pro Max,global,false,0,https://www.mi.com/uk/support/faq/details/KA-676346/
+Xiaomi 17 Ultra,global,true,50,https://www.mi.com/global/support/faq/details/KA-667490/

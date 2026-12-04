@@ -1,7 +1,8 @@
 from datetime import date
 import pytest
 from techscout.domain.models import Candidate, Profile
-from techscout.domain.ranking import eligible, nearest_candidates, rank_candidates
+from techscout.domain.ranking import check_filter, eligible, nearest_candidates, rank_candidates
+from techscout.domain.filters import Criterion, FilterChoice
 from techscout.adapters.memory import MemoryRepository
 from techscout.services.selection import SelectionService
 from techscout.domain.errors import IdempotencyConflict, ProfileNotConfirmed
@@ -32,6 +33,58 @@ def test_rank_deduplicates_and_limits():
     assert len(result) == 3
     assert len({x.candidate.model_id for x in result}) == 3
     assert result[0].candidate.offer_id == "second"
+
+
+def test_high_performance_prefers_measured_stability_and_rejects_severe_drop():
+    url = "https://example.org/stress"
+    stable = candidate(model_id="stable", offer_id="stable", name="Stable",
+                       specs={"antutu_11": 3_900_000, "sustained_performance_pct": 86,
+                              "stress_test_source_url": url})
+    peak_only = candidate(model_id="peak", offer_id="peak", name="Peak", specs={"antutu_11": 4_900_000})
+    drops = candidate(model_id="drops", offer_id="drops", name="Drops",
+                      specs={"antutu_11": 5_000_000, "sustained_performance_pct": 51.4, "stress_test_source_url": url})
+    profile = Profile(budget_rub=None, confirmed=True, filters={"speed": {"mode": "require"}})
+    ranked = rank_candidates([peak_only, drops, stable], profile, date(2026, 12, 4))
+    assert [item.candidate.model_id for item in ranked] == ["stable", "peak"]
+    assert ranked[0].request_matches[0].source_url == url
+    assert "длительной нагрузке" in ranked[1].tradeoffs[0]
+
+
+def test_filter_evidence_keeps_camera_source_and_drops_unverified_sibling():
+    url = "https://example.org/vivo"
+    strong = candidate(name="Vivo X200 Ultra", region="cn",
+                       specs={"telephoto": 5, "telephoto_details": "200 Мп с OIS", "telephoto_source_url": url})
+    sibling = candidate(model_id="gl", offer_id="gl", name=strong.name, region="global")
+    profile = Profile(budget_rub=None, confirmed=True, filters={"telephoto": {"mode": "require"}})
+    item, = rank_candidates([sibling, strong], profile, date(2026, 12, 4))
+    assert item.request_matches[0].value == "200 Мп с OIS"
+    assert item.request_matches[0].source_url == url
+    assert item.editions == []
+
+
+def test_front_camera_ranks_quality_and_keeps_matches_beyond_five_cards():
+    phones = [candidate(model_id=str(i), offer_id=str(i), name=f"Phone {i}", price_rub=i + 1,
+                        specs={"front_camera": 4}) for i in range(7)]
+    best = candidate(model_id="tested", offer_id="tested", name="Best selfie", price_rub=200,
+                     specs={"front_camera": 5})
+    profile = Profile(budget_rub=None, confirmed=True, filters={"front_camera": {"mode": "require"}})
+    ranked = rank_candidates([*phones, best], profile, date(2026, 12, 4))
+    assert len(ranked) == 8
+    assert ranked[0].candidate.name == "Best selfie"
+    assert ranked[-1].candidate.name == "Phone 6"
+
+
+@pytest.mark.parametrize(("specs", "supported"), [
+    ({"wireless_watts": 50}, True),
+    ({"wireless_charging": False}, False),
+    ({"wireless_charging": True}, True),
+    ({"wireless_charging": False, "wireless_watts": 50}, None),
+    ({}, None),
+])
+def test_wireless_charge_presence_uses_watts_without_treating_unknown_as_no(specs, supported):
+    row = candidate(specs=specs)
+    choice = FilterChoice(mode="require")
+    assert check_filter(row, Criterion.WIRELESS, choice, date(2026, 12, 4))[0] is supported
 
 
 def test_korean_version_is_excluded_from_rankings_and_editions():

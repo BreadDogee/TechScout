@@ -103,10 +103,11 @@ def scenario_details(c: Candidate, scenario: str | None) -> tuple[list[RequestMa
             tradeoffs.append("Подобрано по оболочке и классу модели. Скорость интерфейса отдельно не измерялась.")
     if scenario == "pwm":
         if s.pwm_modulation_pct is not None:
-            facts.append(RequestMatch(label="Глубина модуляции", value=f"{s.pwm_modulation_pct:g}%"))
+            facts.append(RequestMatch(label="Глубина модуляции", source_url=s.pwm_source_url,
+                                      value=s.pwm_note or f"{s.pwm_modulation_pct:g}%".replace(".", ",")))
         if s.pwm_hz:
             facts.append(RequestMatch(label="Заявленная частота ШИМ", value=f"до {s.pwm_hz} Гц"))
-        if s.pwm_note:
+        if s.pwm_note and s.pwm_modulation_pct is None:
             tradeoffs.append(s.pwm_note)
         if s.pwm_modulation_pct is None:
             tradeoffs.append("Известна частота. Глубина пульсации при разной яркости пока не подтверждена.")

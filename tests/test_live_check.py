@@ -6,8 +6,8 @@ from techscout.adapters.retailer import retailer_offer
 from techscout.adapters.web_search import Evidence, ForumReferences, PageText, direct_result
 from techscout.adapters.xiaomi_support import XiaomiSupportRegistry, support_dates
 from techscout.domain.models import Candidate, Profile, RequestMatch
-from techscout.services.catalog_research import listing_prices, parserdata_prices
-from techscout.services.live_check import LiveCheck, model_detail_question, model_only, named_models, translated_line, trusted_citation
+from techscout.services.catalog_research import listing_prices, parserdata_prices, verified_charging, verified_features, verified_pwm
+from techscout.services.live_check import LiveCheck, model_detail_question, model_only, named_models, source_quote, trusted_citation
 from techscout.services.selection import SelectionService
 
 
@@ -36,6 +36,20 @@ def test_forum_supplies_primary_links_only():
                 '<a href="https://www.notebookcheck.net/Test.123.0.html#performance">Тест</a>'
                 '<a href="https://www.ozon.ru/product/123/">Реклама</a>')
     assert tuple(parser.urls) == ("https://www.notebookcheck.net/Test.123.0.html",)
+
+
+def test_catalog_charging_reads_explicit_rows_for_matching_edition():
+    review = Evidence("https://nanoreview.net/ru/phone/vivo-x300-ultra",
+                      "Vivo X300 Ultra", "Китайская версия\nБеспроводная зарядка Да (40 Вт)\nРеверсивная зарядка Да",
+                      "review", True)
+    faq = Evidence("https://www.mi.com/global/support/faq/details/KA-528019/",
+                   "POCO X7 Pro", "Does the POCO X7 Pro support wireless charging? It doesn't support wireless charging.",
+                   "official", True)
+    assert verified_charging([review], "cn") == {
+        "wireless_charging": True, "wireless_watts": 40, "reverse_charging": True,
+    }
+    assert verified_charging([review], "global") == {}
+    assert verified_charging([faq], "global") == {"wireless_charging": False, "wireless_watts": 0}
 
 
 @pytest.mark.asyncio
@@ -109,14 +123,28 @@ async def test_live_quotes_ignore_user_review_pages():
     assert await checker.quotes([review], "Vivo iQOO Neo12", ("Аккумулятор",)) == []
 
 
-def test_translation_keeps_numbers_and_accepts_editorial_tests_only():
-    quote = "4G FDD-LTE：B1/B3/B7/B20"
-    assert translated_line(quote, "Диапазоны FDD-LTE: B1, B3, B7 и B20.")
-    assert translated_line(quote, "4G FDD-LTE: B1/B3/B7/B20") == "По источнику: 4G FDD-LTE: B1/B3/B7/B20"
-    assert not translated_line(quote, "Диапазоны FDD-LTE: B28 и B66.")
+def test_live_facts_keep_exact_source_wording_and_require_relevance():
+    assert source_quote("Глубина ШИМ", "широтно-импульсная модуляция (ШИМ) 10%.") == (
+        "Широтно-импульсная модуляция (ШИМ) 10%."
+    )
+    assert source_quote("Глубина ШИМ", "4G FDD-LTE：B1/B3/B7/B20") == ""
+    assert source_quote("Батарея", "battery capacity is 6,000 mAh") == "Battery capacity is 6,000 mAh"
+    assert source_quote("Фронтальная камера", "main camera offers autofocus") == ""
     editorial = Evidence("https://www.notebookcheck-cn.com/Vivo-X300-Pro.1185985.0.html",
                          "Vivo X300 Pro 评测", "Wi-Fi 测试", "review", True)
     assert trusted_citation(editorial, "Vivo X300 Pro")
+
+
+def test_catalog_repairs_require_exact_feature_rows_and_regional_lab_measurements():
+    specs = Evidence("https://nanoreview.net/ru/phone/model", "Model — китайская версия",
+                     "ИК-порт Да\neSIM Нет\nСканер отпечатков пальцев Да", "review", True)
+    review = Evidence("https://www.notebookcheck.net/Xiaomi-test.1379116.0.html", "Xiaomi 17 Max review",
+                      "Our Chinese version was tested. PWM was measured at 119.7 Hz with a maximum modulation depth of 10%.",
+                      "review", True)
+    assert verified_features([specs], "cn") == {"infrared": True, "esim": False, "fingerprint": True}
+    assert verified_features([specs], "global") == {}
+    assert verified_pwm(review, "cn")["pwm_modulation_pct"] == 10
+    assert verified_pwm(review, "global") == {}
 
 
 @pytest.mark.asyncio

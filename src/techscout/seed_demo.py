@@ -57,37 +57,53 @@ async def apply_verified_evidence(repo, content):
 
 
 async def apply_scenario_evidence(repo, content, actor):
+    extras = []
+    for filename, seed_id in (
+        ("flip-catalog.csv", "techscout-flip-catalog-v1"),
+        ("catalog-additions.csv", "techscout-catalog-additions-v1"),
+    ):
+        extra = validate_file((Path("seeds") / filename).read_bytes())
+        ident = str(uuid5(NAMESPACE_URL, seed_id))
+        if not await repo.report(ident):
+            await repo.create_import(ident, "catalog", extra, filename, actor)
+        if (await repo.process_import(ident)).rejected_count:
+            raise RuntimeError(f"Invalid rows in {filename}")
+        extras.append(extra)
+    await apply_verified_evidence(repo, extras[0])
+
     facts = []
     model_ids = {}
-    for row in csv.DictReader(content.splitlines()):
-        model_ids[row["name"], row["region"]] = row["model_id"]
-        if row.get("active_cooling"):
-            for field in ("active_cooling", "active_cooling_source_url"):
-                facts.append((row["model_id"], field, row[field], row["active_cooling_source_url"],
-                              date.fromisoformat(row["checked_on"])))
+    images = {}
+    for data in (content, *extras):
+        for row in csv.DictReader(data.splitlines()):
+            model_id = row["model_id"]
+            checked_on = date.fromisoformat(row["checked_on"])
+            model_ids[row["name"], row["region"]] = model_id
+            if url := row.get("image_url"):
+                images.setdefault(model_id, (model_id, "image_url", url, url, checked_on))
+            if row.get("active_cooling"):
+                for field in ("active_cooling", "active_cooling_source_url"):
+                    facts.append((model_id, field, row[field], row["active_cooling_source_url"], checked_on))
     with Path("seeds/catalog-scenarios.csv").open(encoding="utf-8") as file:
         for row in csv.DictReader(file):
             if model_id := model_ids.get((row.pop("model"), row.pop("region"))):
                 for code, value in row.items():
                     if value and value.strip():
                         facts.append((model_id, code, value, value if code.endswith("_url") else None, date(2026, 12, 3)))
-    await repo.backfill_catalog_facts(list(dict.fromkeys(facts)))
-
-    filename = "flip-catalog.csv"
-    extra = validate_file((Path("seeds") / filename).read_bytes())
-    ident = str(uuid5(NAMESPACE_URL, "techscout-flip-catalog-v1"))
-    if not await repo.report(ident):
-        await repo.create_import(ident, "catalog", extra, filename, actor)
-    if (await repo.process_import(ident)).rejected_count:
-        raise RuntimeError(f"Invalid rows in {filename}")
-    await apply_verified_evidence(repo, extra)
-    images = {}
-    for data in (content, extra):
-        for row in csv.DictReader(data.splitlines()):
-            if url := row.get("image_url"):
-                images.setdefault(row["model_id"], (row["model_id"], "image_url", url, url,
-                                                   date.fromisoformat(row["checked_on"])))
-    await repo.backfill_catalog_facts(list(images.values()))
+    with Path("seeds/catalog-charging-verified.csv").open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            if model_id := model_ids.get((row["model"], row["region"])):
+                for code in ("wireless_charging", "wireless_watts"):
+                    facts.append((model_id, code, row[code], row["source_url"], date(2026, 12, 4)))
+    with Path("seeds/catalog-filter-facts.csv").open(encoding="utf-8") as file:
+        for row in csv.DictReader(file):
+            if model_id := model_ids.get((row["model"], row["region"])):
+                code, url = row["field"], row["source_url"]
+                facts.append((model_id, code, row["value"], url, date(2026, 12, 4)))
+                if code in {"front_camera_details", "telephoto_details", "pwm_note"}:
+                    prefix = code.removesuffix("_details").removesuffix("_note")
+                    facts.append((model_id, f"{prefix}_source_url", url, url, date(2026, 12, 4)))
+    await repo.backfill_catalog_facts(list(dict.fromkeys([*facts, *images.values()])))
 
 
 async def main():

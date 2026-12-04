@@ -68,8 +68,7 @@ class Extraction(BaseModel):
 
 HARDWARE = {
     "os", "os_skin", "chipset", "screen_inches", "battery_mah", "battery_type", "peak_hdr_nits",
-    "wired_watts", "wireless_watts", "wireless_charging", "reverse_charging", "infrared", "lidar",
-    "fingerprint", "ultrawide_details",
+    "wired_watts", "ultrawide_details",
 }
 BENCHMARKS = {"endurance_minutes", "camera_rating", "camera_rating_estimated", "antutu_11",
               "geekbench_6_single", "geekbench_6_multi"}
@@ -105,7 +104,7 @@ def evidence_supports_region(evidence: Evidence, region: str) -> bool:
         return True
     official_paths = {
         "cn": r"(?:oppo|oneplus|vivo|honor)\.com/cn/|vivo\.com\.cn/|mi\.com/(?:prod|shop)/",
-        "global": r"(?:oppo\.com/(?:en|ru|in|uk)/|vivo\.com/(?:en|ae/en)/|iqoo\.com/(?:en|in|ru)/|(?:mi|honor|oneplus)\.com/global/|(?:samsung|oneplus)\.com/(?:us|uk|de)/|news\.samsung\.com/us/|apple\.com/(?:iphone-|(?:es|us|uk|de|fr)/)|support\.apple\.com/(?:en-us|es-es)/)",
+        "global": r"(?:oppo\.com/(?:en|ru|in|uk)/|vivo\.com/(?:en|ae/en)/|iqoo\.com/(?:en|in|ru)/|(?:mi|honor|oneplus)\.com/global/|(?:mi|samsung|oneplus)\.com/(?:us|uk|de)/|news\.samsung\.com/us/|apple\.com/(?:iphone-|(?:es|us|uk|de|fr)/)|support\.apple\.com/(?:en-us|es-es)/)",
         "kr": r"samsung\.com/sec/",
     }
     if evidence.kind == "official":
@@ -177,6 +176,109 @@ def choose_variants(extracted: Extraction, sources: list[Evidence]) -> list[Vari
     return list(result.values())
 
 
+def verified_charging(sources: list[Evidence], region: str) -> dict:
+    if region not in {"cn", "global"}:
+        return {}
+    availability = set()
+    speeds = set()
+    reverse = set()
+    for source in sources:
+        if not (source.fetched and evidence_supports_region(source, region)):
+            continue
+        if source.kind == "review" and urlsplit(source.url).hostname == "nanoreview.net":
+            other_region = "cn" if region == "global" else "global"
+            if evidence_supports_region(source, other_region):
+                continue
+            for label, answer, watts in re.findall(
+                r"^(беспроводная зарядка|реверсивная зарядка)\s+(да|нет)(?:\s*\((\d{1,3})\s*вт\))?",
+                source.text.casefold(), re.M,
+            ):
+                if label == "реверсивная зарядка":
+                    reverse.add(answer == "да")
+                else:
+                    availability.add(answer == "да")
+                    if watts and answer == "да" and 0 < int(watts) <= 500:
+                        speeds.add(int(watts))
+            continue
+        if source.kind != "official":
+            continue
+        text = " ".join(source.text.casefold().replace("’", "'").split())
+        if re.search(r"\b(?:does not support|doesn't support|no) reverse (?:wireless )?charging\b|不支持(?:无线)?反向充电", text):
+            reverse.add(False)
+        if re.search(r"\bsupports reverse (?:wireless )?charging\b|(?<!不)(?<!是否)支持\s*(?:无线)?反向充电", text):
+            reverse.add(True)
+        if re.search(r"\b(?:does not support|doesn't support|no) wireless charging\b|不支持无线(?:充电|闪充)", text):
+            availability.add(False)
+        if re.search(r"\b(?:supports|features) (?:up to )?(?:\d{1,3}\s*w\s+)?wireless (?:charging|hypercharge)\b"
+                     r"|(?<!不)(?<!是否)支持\s*(?:\d{1,3}\s*w\s*)?无线(?:充电|闪充)", text):
+            availability.add(True)
+        for value in re.findall(r"(?<!\d)(\d{1,3})\s*w\s*(?:wireless (?:charging|hypercharge)\b|无线(?:充电|闪充))", text):
+            if 0 < int(value) <= 500:
+                speeds.add(int(value))
+                availability.add(True)
+    result = {}
+    if len(reverse) == 1:
+        result["reverse_charging"] = reverse.pop()
+    if len(availability) == 1:
+        supported = availability.pop()
+        result["wireless_charging"] = supported
+        if supported and len(speeds) == 1:
+            result["wireless_watts"] = speeds.pop()
+        elif not supported:
+            result["wireless_watts"] = 0
+    return result
+
+
+def verified_features(sources: list[Evidence], region: str) -> dict:
+    labels = {"ик-порт": "infrared", "инфракрасный порт": "infrared", "лидар": "lidar",
+              "lidar": "lidar", "esim": "esim", "сканер отпечатков": "fingerprint",
+              "сканер отпечатков пальцев": "fingerprint"}
+    claims = defaultdict(set)
+    if region not in {"cn", "global"}:
+        return {}
+    other = "global" if region == "cn" else "cn"
+    for source in sources:
+        if (not source.fetched or not evidence_supports_region(source, region)
+                or evidence_supports_region(source, other)):
+            continue
+        if source.kind == "review" and urlsplit(source.url).hostname == "nanoreview.net":
+            for label, answer in re.findall(
+                rf"^({'|'.join(labels)})[ \t:]+(да|нет)(?:[ \t]*(?:\([^\n]*\))?)$",
+                source.text.casefold(), re.M,
+            ):
+                claims[labels[label]].add(answer == "да")
+        if source.kind == "official":
+            text = source.text.casefold()
+            for field, pattern in {
+                "lidar": r"(?m)^[ \t]*(?:[•*-]\s*)?lidar scanner[ \t]*$",
+                "infrared": r"(?m)^[ \t]*(?:[•*-]\s*)?(?:infrared remote control|ir blaster|红外遥控)[ \t]*$",
+                "fingerprint": r"(?m)^[ \t]*(?:[•*-]\s*)?(?:under-screen fingerprint|in-display ultrasound fingerprint sensor)[ \t]*$",
+            }.items():
+                if re.search(pattern, text):
+                    claims[field].add(True)
+    return {field: next(iter(values)) for field, values in claims.items() if len(values) == 1}
+
+
+def verified_pwm(source: Evidence, region: str) -> dict:
+    page = urlsplit(source.url)
+    if (not source.fetched or source.kind != "review"
+            or page.hostname not in {"www.notebookcheck.net", "notebookcheck.net"}
+            or not re.search(r"\.\d+\.0\.html$", page.path)
+            or region not in {"cn", "global"}):
+        return {}
+    edition = tested_edition(source.text)
+    if edition != region and (edition or not evidence_supports_region(source, region)
+                              or evidence_supports_region(source, "cn" if region == "global" else "global")):
+        return {}
+    measure = re.search(r"\bPWM was measured at (\d+(?:\.\d+)?)\s*Hz with a maximum modulation depth of "
+                        r"(\d+(?:\.\d+)?)\s*%", source.text, re.I)
+    if not measure or float(measure[1]) <= 0 or not 0 <= float(measure[2]) <= 100:
+        return {}
+    frequency, depth = (number.replace(".", ",") for number in measure.groups())
+    return {"pwm_modulation_pct": float(measure[2]), "pwm_source_url": source.url,
+            "pwm_note": f"Глубина {depth}% при {frequency} Гц в тесте Notebookcheck."}
+
+
 def select_specs(extracted: Extraction, sources: list[Evidence], region: str) -> dict:
     specs = {}
     for entry in sorted(extracted.facts, key=lambda row: row.source, reverse=True):
@@ -201,6 +303,12 @@ def select_specs(extracted: Extraction, sources: list[Evidence], region: str) ->
                 if not duration and not re.search(rf"(?<!\d){digits}(?!\d)", numbers):
                     continue
             specs[field] = value
+    specs.update(verified_charging(sources, region))
+    specs.update(verified_features(sources, region))
+    for source in sources:
+        if pwm := verified_pwm(source, region):
+            specs.update(pwm)
+            break
     if policy := regional_policy(sources, region):
         specs.update(policy)
     for source in sources:
