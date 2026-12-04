@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TECHSCOUT_", env_file=".env", extra="forbid")
     backend: Literal["memory", "postgres"] = "memory"
     environment: Literal["development", "test", "production"] = "development"
-    version: str = "0.6.0"
+    version: str = "0.7.0"
     port: int = Field(8080, ge=1, le=65535)
     database_url: SecretStr = SecretStr("postgresql://techscout:techscout@localhost:5432/techscout")
     jwt_secret: SecretStr = SecretStr("")
