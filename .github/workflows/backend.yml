@@ -27,4 +27,5 @@ jobs:
             alembic upgrade head && alembic downgrade base || exit 1
           done
           alembic upgrade head
-      - run: pytest -q
+      - run: python scripts/check_boundaries.py
+      - run: pytest -q --cov=techscout.domain --cov-report=term-missing --cov-fail-under=70
