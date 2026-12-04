@@ -1,0 +1,11 @@
+model,region,form_factor,active_cooling,active_cooling_source_url,cpu_throttle_pct,cpu_test_source_url,sustained_performance_pct,stress_test_source_url,thermal_test_note,thermal_test_source_url
+Vivo iQOO Neo12,cn,,true,https://www.vivo.com.cn/vivo/iqooneo12/,,,,,,
+Vivo iQOO 16,cn,,false,https://www.vivo.com.cn/vivo/iqoo16/param,,,,,"В Geekbench 6 на версии 16 ГБ / 1 ТБ получили 11 473 балла при комнатной температуре и 12 191 при пониженной.",https://www.3elife.net/Art/test/202609/29/110131_0.html
+Vivo iQOO 15,cn,,,,,,65.9,https://www.notebookcheck.net/Android-smartphone-with-spectacular-hardware-at-a-bargain-price-Vivo-iQOO-15-review.1201656.0.html,,
+OnePlus 16,cn,,,,71,https://www.chinamobilemag.de/test/oneplus-16.html?format=amp,,,,
+Vivo X Fold6,cn,book,,,,,,,,
+Vivo X Fold6,global,book,,,,,,,,
+Samsung Galaxy Z Fold 8 Ultra,global,book,,,,,,,,
+Xiaomi 18 Fold,cn,book,,,,,,,,
+Apple iPhone Duo,global,book,,,,,,,,
+Samsung Galaxy S26 Ultra,global,,,,,,51.4,https://www.notebookcheck.net/Blocks-prying-eyes-Samsung-Galaxy-S26-Ultra-review.1278349.0.html,,

@@ -51,7 +51,7 @@ services:
       TECHSCOUT_OPENROUTER_MODEL: ${TECHSCOUT_OPENROUTER_MODEL:-}
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
       TECHSCOUT_LOAD_DEMO: ${TECHSCOUT_LOAD_DEMO:-true}
-      TECHSCOUT_DEMO_CATALOG: synthetic
+      TECHSCOUT_DEMO_CATALOG: ${TECHSCOUT_DEMO_CATALOG:-nanoreview}
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -97,12 +97,23 @@ services:
       TECHSCOUT_OPENROUTER_KEY: ${TECHSCOUT_OPENROUTER_KEY:-}
       TECHSCOUT_OPENROUTER_MODEL: ${TECHSCOUT_OPENROUTER_MODEL:-}
       TECHSCOUT_CACHE_URL: redis://cache:6379/0
+      TECHSCOUT_OLLAMA_URL: ${TECHSCOUT_OLLAMA_URL:-}
+      TECHSCOUT_OLLAMA_MODEL: ${TECHSCOUT_OLLAMA_MODEL:-}
+      TECHSCOUT_OLLAMA_WEB_KEY: ${TECHSCOUT_OLLAMA_WEB_KEY:-}
+      TECHSCOUT_BROWSER_SEARCH_URL: http://browser:8080
+      TECHSCOUT_GEMINI_SEARCH_KEY: ${TECHSCOUT_GEMINI_SEARCH_KEY:-}
+      TECHSCOUT_GEMINI_SEARCH_MODEL: ${TECHSCOUT_GEMINI_SEARCH_MODEL:-gemini-2.5-flash}
+      TECHSCOUT_BRAVE_SEARCH_KEY: ${TECHSCOUT_BRAVE_SEARCH_KEY:-}
+      TECHSCOUT_TAVILY_SEARCH_KEY: ${TECHSCOUT_TAVILY_SEARCH_KEY:-}
+      TECHSCOUT_PARSERDATA_TOKEN: ${TECHSCOUT_PARSERDATA_TOKEN:-}
       TECHSCOUT_BROKER_URL: amqp://techscout:${RABBITMQ_PASSWORD:-techscout}@broker:5672/
       TECHSCOUT_ASYNC_IMPORT: 'true'
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
     depends_on:
       seed:
         condition: service_completed_successfully
+      browser:
+        condition: service_started
     ports:
     - 127.0.0.1:${TECHSCOUT_API_PORT:-8080}:8080
     healthcheck:
@@ -126,6 +137,17 @@ services:
       seed:
         condition: service_completed_successfully
       broker:
+        condition: service_healthy
+  browser:
+    build: browser
+    restart: unless-stopped
+  frontend:
+    build: frontend
+    restart: unless-stopped
+    ports:
+    - 127.0.0.1:${TECHSCOUT_WEB_PORT:-3000}:80
+    depends_on:
+      api:
         condition: service_healthy
 volumes:
   pgdata: null

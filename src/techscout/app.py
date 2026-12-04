@@ -1,3 +1,5 @@
+import asyncio
+import re
 import json
 import logging
 import time
@@ -14,14 +16,20 @@ from techscout.config import Settings, get_settings
 from techscout.adapters.demo import demo_candidates
 from techscout.adapters.memory import MemoryRepository
 from techscout.adapters.openrouter import ProfileInterpreter
+from techscout.adapters.support_registry import SupportRegistry
+from techscout.adapters.parserdata import ParserData
 from techscout.domain.errors import ClarificationRequired, ProfileNotConfirmed, InterpretationUnavailable, IdempotencyConflict, MissingBudget
 from techscout.domain.models import AlternativeResults, Candidate, ImportReport, Profile, Selection
 from techscout.services.imports import MAX_BYTES, validate_file
+from techscout.services.catalog_research import CatalogResearch, ResearchFailed
+from techscout.adapters.web_search import WebSearch
+from techscout.services.live_check import LiveCheck, model_detail_question, model_only, named_models, price_question
 from techscout.services.selection import SelectionService
 
 
 class TextInput(BaseModel):
     text: str = Field(min_length=1, max_length=1000)
+    default_unlimited: bool = False
 
 
 class Login(BaseModel):
@@ -50,11 +58,12 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
     def interpreter(cache=None):
         return parser or ProfileInterpreter(
             s.openrouter_key.get_secret_value(), s.openrouter_model, cache,
+            ollama_url=s.ollama_url, ollama_model=s.ollama_model,
         )
 
     @asynccontextmanager
     async def lifespan(app):
-        pool = cache = broker = None
+        pool = cache = broker = price_refresh = None
         try:
             if s.backend == "postgres" and repository is None:
                 import asyncpg
@@ -71,8 +80,14 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
                 from techscout.adapters.broker import Broker
                 broker = Broker(s.broker_url.get_secret_value())
                 app.state.broker = broker
+            app.state.live_check = make_live_check(app.state.repository)
+            if app.state.live_check and pool:
+                price_refresh = asyncio.create_task(app.state.live_check.refresh_prices_periodically())
             yield
         finally:
+            if price_refresh:
+                price_refresh.cancel()
+                await asyncio.gather(price_refresh, return_exceptions=True)
             if broker:
                 await broker.close()
             if cache:
@@ -146,6 +161,22 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
         if not body.text.strip():
             raise HTTPException(422, "Опишите задачу")
         try:
+            if body.default_unlimited:
+                names = named_models(body.text, await app.state.repository.candidates())
+                if model_only(body.text, names):
+                    return Profile(budget_rub=None, requested_models=names, live_check=True)
+                if names and price_question(body.text) and not re.search(
+                    r"\b(?:до|без|не|и|или|сравни|если|какие|какой)\b|\bкакая\b(?!\s+цена\b)|"
+                    r"[,;:]|\d\s*(?:гб|тб|%)|\d\s*[/+]", body.text.casefold()
+                ):
+                    return Profile(budget_rub=None, requested_models=names, live_check=True)
+                try:
+                    profile = await app.state.parser.interpret(body.text, default_unlimited=True)
+                except ClarificationRequired:
+                    if len(names) != 1 or not model_detail_question(body.text):
+                        raise
+                    profile = Profile(budget_rub=None, unverified_requests=(body.text.strip()[:120],))
+                return profile.model_copy(update={"requested_models": names, "live_check": True})
             return await app.state.parser.interpret(body.text)
         except (ClarificationRequired, MissingBudget) as e:
             raise HTTPException(422, str(e)) from e
@@ -156,10 +187,65 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
     async def catalog():
         return [c for c in await app.state.repository.candidates() if c.is_active]
 
+    class ResearchRequest(BaseModel):
+        name: str = Field(min_length=3, max_length=100, pattern=r"^[\w .+()\-]+$")
+
+    class ResearchResult(BaseModel):
+        report: ImportReport
+        sources: list[str]
+        priced_configurations: int = Field(ge=0)
+
+    web = WebSearch(s.ollama_web_key.get_secret_value(), browser_url=s.browser_search_url,
+                    gemini_key=s.gemini_search_key.get_secret_value(), gemini_model=s.gemini_search_model,
+                    brave_key=s.brave_search_key.get_secret_value(), tavily_key=s.tavily_search_key.get_secret_value())
+    support_registry = SupportRegistry()
+    parserdata_token = s.parserdata_token.get_secret_value()
+    research = CatalogResearch(s.ollama_url, s.ollama_model, s.ollama_web_key.get_secret_value(),
+                               web=web, support=support_registry,
+                               parserdata=ParserData(parserdata_token) if parserdata_token else None)
+    web_enabled = (
+        s.browser_search_url or s.ollama_web_key.get_secret_value() or s.gemini_search_key.get_secret_value()
+        or s.brave_search_key.get_secret_value() or s.tavily_search_key.get_secret_value()
+    )
+
+    def make_live_check(repo):
+        if web_enabled:
+            return LiveCheck(web, s.ollama_url, s.ollama_model, support=support_registry, repository=repo)
+
+    app.state.live_check = make_live_check(memory)
+    research_lock = asyncio.Lock()
+
+    @app.post("/v1/catalog/research", response_model=ResearchResult)
+    async def research_model(body: ResearchRequest, authorization: str | None = Header(None)):
+        actor = admin_from_header(secret, authorization)
+        name = " ".join(body.name.split())
+        if sum(character.isalnum() for character in name) < 3:
+            raise HTTPException(422, "Введите название модели")
+        if research_lock.locked():
+            raise HTTPException(429, "Уже проверяется другая модель. Повторите после завершения.")
+        async with research_lock:
+            repo = app.state.repository
+            try:
+                existing = await repo.candidates()
+                checks = await repo.price_checks()
+                known_listings = tuple(dict.fromkeys(item for row in existing
+                    if row.is_active and row.name.casefold() == name.casefold()
+                    for item in checks.get(row.offer_id, ((), None))[0]))
+                content, sources, price_sources = await research.collect(name, existing, known_listings)
+            except ResearchFailed as exc:
+                raise HTTPException(422, str(exc)) from exc
+            ident = str(uuid4())
+            await repo.create_import(ident, "catalog", content, "web-research.csv", actor)
+            report = await repo.process_import(ident)
+            if not report.accepted_count:
+                raise HTTPException(422, "Ни одна конфигурация не прошла проверку каталога.")
+            await repo.remember_price_sources(price_sources)
+            return ResearchResult(report=report, sources=sources, priced_configurations=len(price_sources))
+
     @app.post("/v1/selections", status_code=201, response_model=Selection, responses={200: {"model": Selection}})
     async def create_selection(body: Profile, response: Response, idempotency_key: str | None = Header(None, max_length=128)):
         try:
-            result, created = await SelectionService(app.state.repository).create(body, idempotency_key)
+            result, created = await SelectionService(app.state.repository, web_check=app.state.live_check).create(body, idempotency_key)
         except ProfileNotConfirmed as e:
             raise HTTPException(422, str(e)) from e
         except IdempotencyConflict as e:
