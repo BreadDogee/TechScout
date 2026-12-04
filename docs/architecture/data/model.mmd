@@ -1,0 +1,117 @@
+erDiagram
+ ADMINS ||--o{ IMPORTS : uploads
+ IMPORTS ||--o{ IMPORT_ROWS : contains
+ IMPORTS ||--o{ PHONE_MODELS : updates
+ IMPORTS ||--o{ CHARACTERISTICS : updates
+ IMPORTS ||--o{ MODIFICATIONS : updates
+ IMPORTS ||--o{ OFFERS : updates
+ PHONE_MODELS ||--o{ CHARACTERISTICS : describes
+ PHONE_MODELS ||--o{ MODIFICATIONS : has
+ MODIFICATIONS ||--o{ OFFERS : sells
+ STORES ||--o{ OFFERS : lists
+ SELECTIONS ||--o{ SELECTION_ITEMS : contains
+ PHONE_MODELS ||--o{ SELECTION_ITEMS : recommended
+ OFFERS ||--o{ SELECTION_ITEMS : selected
+ ADMINS {
+ uuid id PK
+ text email UK
+ text password_hash
+ timestamptz created_at
+ }
+ IMPORTS {
+ uuid id PK
+ text kind
+ text file_name
+ text status
+ int accepted_count
+ int rejected_count
+ uuid uploaded_by FK
+ timestamptz created_at
+ timestamptz finished_at
+ }
+ IMPORT_ROWS {
+ uuid import_id PK,FK
+ int row_number PK
+ text status
+ text reason
+ jsonb raw
+ timestamptz created_at
+ }
+ PHONE_MODELS {
+ uuid id PK
+ text slug UK
+ text brand
+ text name
+ date released_on
+ date updates_until
+ text updates_source_url
+ date updates_checked_on
+ bool is_active
+ uuid import_id FK
+ timestamptz created_at
+ timestamptz updated_at
+ }
+ CHARACTERISTICS {
+ uuid id PK
+ uuid model_id FK
+ text code
+ numeric value_num
+ text value_text
+ text unit
+ text source_url
+ date checked_on
+ uuid import_id FK
+ timestamptz created_at
+ timestamptz updated_at
+ }
+ MODIFICATIONS {
+ uuid id PK
+ uuid model_id FK
+ text sku UK
+ int storage_gb
+ int ram_gb
+ text region
+ bool nfc_payment
+ uuid import_id FK
+ timestamptz created_at
+ }
+ STORES {
+ uuid id PK
+ text code UK
+ text name
+ bool is_demo
+ timestamptz created_at
+ }
+ OFFERS {
+ uuid id PK
+ uuid modification_id FK
+ uuid store_id FK
+ numeric price_rub
+ numeric delivery_rub
+ bool in_stock
+ text warranty
+ bool is_demo
+ date price_checked_on
+ uuid import_id FK
+ timestamptz created_at
+ timestamptz updated_at
+ }
+ SELECTIONS {
+ uuid id PK
+ text input_mode
+ text input_text
+ jsonb profile
+ text profile_source
+ text status
+ text relax_hint
+ timestamptz created_at
+ }
+ SELECTION_ITEMS {
+ uuid selection_id PK,FK
+ int rank PK
+ uuid model_id FK
+ uuid offer_id FK
+ numeric score
+ text explanation
+ timestamptz created_at
+ }

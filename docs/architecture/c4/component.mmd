@@ -1,0 +1,21 @@
+flowchart LR
+ Web["Браузер"] -->|HTTP| Routes["API routes / DTO"]
+ subgraph API[FastAPI]
+ Routes --> Profile["Profile · уточнение и проверка"]
+ Routes --> Selection["Selection · фильтры, ранжирование, объяснение"]
+ Routes --> Access["Access · проверка роли"]
+ Routes --> Imports["Imports · приём задания, отчёт"]
+ Imports --> Access
+ Profile --> Parser["Порт ProfileParser"]
+ Profile --> Cache["Порт ProfileCache"]
+ Selection --> Catalog["CatalogReader · снимки кандидатов"]
+ Selection --> SR["SelectionRepository"]
+ Imports --> IR["ImportRepository"]
+ Imports --> Bus["ImportDispatcher"]
+ end
+ Parser --> LLM["OpenRouter adapter"]
+ Cache --> V[(Valkey)]
+ Catalog --> PG[(PostgreSQL)]
+ SR --> PG
+ IR --> PG
+ Bus --> R[(RabbitMQ)]
