@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     environment: Literal["development", "test", "production"] = "development"
     version: str = "0.3.0"
     port: int = Field(8080, ge=1, le=65535)
+    log_level: Literal["debug", "info", "warning", "error"] = "info"
     database_url: SecretStr = SecretStr("postgresql://techscout:techscout@localhost:5432/techscout")
 
 

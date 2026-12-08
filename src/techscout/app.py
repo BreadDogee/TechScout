@@ -1,14 +1,9 @@
-import json
-import logging
-from time import perf_counter
-from uuid import uuid4
-
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, UploadFile
 from pydantic import BaseModel, Field
 
+from techscout.api.middleware import request_context
 from techscout.config import Settings, get_settings
-
-logger = logging.getLogger("techscout")
+from techscout.logging import configure_logging
 
 
 class TextInput(BaseModel):
@@ -22,23 +17,9 @@ class ProfileInput(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    configure_logging(settings.log_level)
     app = FastAPI(title="TechScout API", version=settings.version)
-
-    @app.middleware("http")
-    async def log_request(request: Request, call_next):
-        request_id = str(uuid4())
-        started = perf_counter()
-        response = await call_next(request)
-        response.headers["X-Request-Id"] = request_id
-        logger.info(json.dumps({
-            "event": "request_handled",
-            "request_id": request_id,
-            "method": request.method,
-            "route": getattr(request.scope.get("route"), "path", "unmatched"),
-            "status": response.status_code,
-            "duration_ms": round((perf_counter() - started) * 1000, 2),
-        }))
-        return response
+    app.middleware("http")(request_context)
 
     @app.get("/health")
     async def health():

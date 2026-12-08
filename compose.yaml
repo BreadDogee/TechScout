@@ -33,6 +33,7 @@ services:
     restart: unless-stopped
     environment:
       TECHSCOUT_ENVIRONMENT: development
+      TECHSCOUT_LOG_LEVEL: ${TECHSCOUT_LOG_LEVEL:-info}
     depends_on:
       migrate:
         condition: service_completed_successfully
