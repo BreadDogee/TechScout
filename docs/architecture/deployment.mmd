@@ -1,0 +1,12 @@
+flowchart LR
+ G["GitHub · исходники"] -->|"CI: тесты, образ, сканирование"| R["GHCR"]
+ R -->|"pull по проверенной метке"| H["Учебный стенд · Compose"]
+ subgraph H
+ N["nginx · Vue"] --> A["FastAPI"]
+ A --> D[(PostgreSQL)]
+ A --> C[(Valkey)]
+ A --> B[(RabbitMQ)]
+ B --> W["Worker"]
+ W --> D
+ end
+ A --> O["OpenRouter"]

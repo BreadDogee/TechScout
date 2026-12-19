@@ -55,10 +55,40 @@ services:
     depends_on:
       migrate:
         condition: service_completed_successfully
+  broker:
+    image: rabbitmq:4-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: techscout
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-techscout}
+    volumes:
+    - brokerdata:/var/lib/rabbitmq
+    ports:
+    - 127.0.0.1:${TECHSCOUT_BROKER_UI_PORT:-15672}:15672
+    healthcheck:
+      test:
+      - CMD
+      - rabbitmq-diagnostics
+      - -q
+      - ping
+      interval: 5s
+      timeout: 5s
+      retries: 15
+  cache:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    healthcheck:
+      test:
+      - CMD
+      - valkey-cli
+      - ping
+      interval: 3s
+      timeout: 3s
+      retries: 10
   api:
     build: .
     restart: unless-stopped
-    environment:
+    environment: &id001
       TECHSCOUT_BACKEND: postgres
       TECHSCOUT_DATABASE_URL: postgresql://techscout:${POSTGRES_PASSWORD:-techscout}@db:5432/techscout
       TECHSCOUT_JWT_SECRET: ${TECHSCOUT_JWT_SECRET:-}
@@ -66,6 +96,9 @@ services:
       TECHSCOUT_ADMIN_PASSWORD: ${TECHSCOUT_ADMIN_PASSWORD:-}
       TECHSCOUT_OPENROUTER_KEY: ${TECHSCOUT_OPENROUTER_KEY:-}
       TECHSCOUT_OPENROUTER_MODEL: ${TECHSCOUT_OPENROUTER_MODEL:-}
+      TECHSCOUT_CACHE_URL: redis://cache:6379/0
+      TECHSCOUT_BROKER_URL: amqp://techscout:${RABBITMQ_PASSWORD:-techscout}@broker:5672/
+      TECHSCOUT_ASYNC_IMPORT: 'true'
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
     depends_on:
       seed:
@@ -81,5 +114,19 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  worker:
+    build: .
+    restart: unless-stopped
+    command:
+    - python
+    - -m
+    - techscout.workers.imports
+    environment: *id001
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+      broker:
+        condition: service_healthy
 volumes:
   pgdata: null
+  brokerdata: null
