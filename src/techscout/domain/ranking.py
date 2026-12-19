@@ -7,9 +7,26 @@ from .scenario_ranking import scenario_details, scenario_quality as preset_quali
 PHONE_TIERS = {"ultra_flagship": 0, "flagship": 1, "sub_flagship": 2, "budget": 3}
 
 
+def performance_evidence(c: Candidate) -> tuple[bool, float, int]:
+    specs = c.specs
+    gpu = specs.sustained_performance_pct if specs.stress_test_source_url else None
+    cpu = specs.cpu_throttle_pct if specs.cpu_test_source_url else None
+    severe_drop = (gpu is not None and gpu < 60) or (cpu is not None and cpu < 70)
+    stability = min((value for value in (gpu, cpu) if value is not None), default=0)
+    peak = max((specs.antutu_11 or 0) // 43_000, (specs.geekbench_6_multi or 0) // 100)
+    return severe_drop, stability, peak
+
+
 def check_filter(c: Candidate, criterion: Criterion, choice: FilterChoice, today: date) -> tuple[bool | None, str]:
     if criterion == Criterion.ENDURANCE and c.specs.endurance_minutes is not None:
         return c.specs.endurance_minutes >= 32 * 60, "Долгая автономная работа"
+    if criterion == Criterion.SPEED:
+        severe_drop, _, peak = performance_evidence(c)
+        speed = c.specs.speed
+        if speed is None and c.source_url and c.checked_on:
+            speed = c.performance
+        high = True if peak >= 80 else speed >= 4 if speed is not None else None
+        return (False if severe_drop else high), "Высокая производительность"
     if criterion in SCORE_LABELS:
         score = getattr(c.specs, criterion.value)
         if score is None and c.source_url and c.checked_on:
@@ -37,8 +54,9 @@ def check_filter(c: Candidate, criterion: Criterion, choice: FilterChoice, today
         return (None if c.updates_until is None else c.updates_until >= support_target(today, years)), f"Обновления ещё ≥ {years} лет"
     if criterion in {Criterion.WIRED, Criterion.WIRELESS_WATTS}:
         watts = getattr(c.specs, criterion.value)
-        if criterion == Criterion.WIRELESS_WATTS and c.specs.wireless_charging is False:
-            watts = 0
+        if criterion == Criterion.WIRELESS_WATTS:
+            supported = c.specs.has_wireless_charging
+            watts = 0 if supported is False else watts if supported is True else None
         label = "Проводная зарядка" if criterion == Criterion.WIRED else "Беспроводная зарядка"
         return (None if watts is None else watts >= (choice.value or 1)), f"{label} ≥ {choice.value} Вт"
     if criterion == Criterion.NFC:
@@ -48,6 +66,8 @@ def check_filter(c: Candidate, criterion: Criterion, choice: FilterChoice, today
         present = None if region in {"", "unknown", "неизвестно"} else region == "global"
     elif criterion == Criterion.IOS:
         present = None if c.specs.os is None else c.specs.os == "ios"
+    elif criterion == Criterion.WIRELESS:
+        present = c.specs.has_wireless_charging
     else:
         present = getattr(c.specs, criterion.value)
     return present, FEATURE_LABELS[criterion]
@@ -75,6 +95,11 @@ def matching_filter_reasons(c: Candidate, p: Profile, today: date) -> list[str] 
 
 
 def fact_value(candidate: Candidate, name: str):
+    if name == "wireless_charging":
+        return candidate.specs.has_wireless_charging
+    if name == "wireless_watts":
+        supported = candidate.specs.has_wireless_charging
+        return 0 if supported is False else candidate.specs.wireless_watts if supported is True else None
     return getattr(candidate, name, getattr(candidate.specs, name, None))
 
 
@@ -127,7 +152,27 @@ def request_details(candidate: Candidate, profile: Profile, today: date) -> list
         present, label = check_filter(candidate, criterion, choice, today)
         if present is not (choice.mode == "require"):
             continue
-        if criterion == Criterion.ULTRAWIDE and choice.mode == "require" and candidate.specs.ultrawide_details:
+        specs = candidate.specs
+        source_url = None
+        if criterion == Criterion.TELEPHOTO and present and specs.telephoto_details:
+            label, value, source_url = "Сильный телеобъектив", specs.telephoto_details, specs.telephoto_source_url
+        elif criterion == Criterion.FRONT_CAMERA and present and specs.front_camera_details:
+            label, value, source_url = "Хорошая фронтальная камера", specs.front_camera_details, specs.front_camera_source_url
+        elif criterion == Criterion.PWM:
+            label = "Глубина модуляции ШИМ"
+            value = specs.pwm_note or f"{specs.pwm_modulation_pct:g}%".replace(".", ",")
+            source_url = specs.pwm_source_url
+        elif criterion == Criterion.SPEED and present:
+            measurements, _ = scenario_details(candidate, "sustained")
+            matches.extend(measurements)
+            if not measurements:
+                matches.append(RequestMatch(label=label, value="Высокая пиковая производительность по каталогу"))
+            continue
+        elif criterion == Criterion.SPEED and performance_evidence(candidate)[0]:
+            measurements, _ = scenario_details(candidate, "sustained")
+            matches.extend(measurements)
+            continue
+        elif criterion == Criterion.ULTRAWIDE and choice.mode == "require" and candidate.specs.ultrawide_details:
             label, value = "Сильная сверхширокоугольная камера", candidate.specs.ultrawide_details
         elif criterion == Criterion.ENDURANCE and present and candidate.specs.endurance_minutes:
             label, value = "Автономность", fact_display("endurance_minutes", candidate.specs.endurance_minutes)
@@ -136,10 +181,15 @@ def request_details(candidate: Candidate, profile: Profile, today: date) -> list
         elif criterion == Criterion.IOS:
             label = "Операционная система"
             value = candidate.specs.os_skin or ("iOS" if present else "Android" if candidate.specs.os == "android" else "Другая ОС")
+        elif criterion == Criterion.WIRELESS:
+            watts = candidate.specs.wireless_watts
+            value = f"{watts} Вт" if present and watts else "Есть" if present else "Нет"
+        elif criterion == Criterion.REVERSE:
+            value = "Есть" if present else "Нет"
         else:
             label = label.split(" ≥ ")[0]
             value = "Соответствует" if present else "Исключено"
-        matches.append(RequestMatch(label=label, value=value))
+        matches.append(RequestMatch(label=label, value=value, source_url=source_url))
     return matches
 
 
@@ -193,24 +243,37 @@ def scenario_quality(candidate: Candidate, priorities: tuple[str, ...]) -> tuple
 
 def rank_candidates(candidates: list[Candidate], profile: Profile, today: date, *, limit: int | None = None) -> list[SelectionItem]:
     priorities = requested_priorities(profile)
-    result_limit = limit or (PHOTO_VIDEO_RESULT_LIMIT if profile.scenario == "photo_video" else 5 if profile.scenario else 3)
+    front_choice = profile.filters.get(Criterion.FRONT_CAMERA)
+    front_required = front_choice is not None and front_choice.mode == "require"
+    dedicated_filters = {Criterion.TELEPHOTO, Criterion.FRONT_CAMERA, Criterion.PWM, Criterion.SPEED}
+    result_limit = limit or (PHOTO_VIDEO_RESULT_LIMIT if profile.scenario == "photo_video" or front_required
+                             else 5 if profile.scenario or dedicated_filters.intersection(profile.filters) else 3)
 
     budget = profile.budget_rub
     prioritize_tiers = budget is None or budget >= 50_000
+    speed_choice = profile.filters.get(Criterion.SPEED)
+    speed_required = speed_choice is not None and speed_choice.mode == "require"
+
+    def performance_note(c: Candidate) -> list[str]:
+        if speed_required and not performance_evidence(c)[1]:
+            return ["Высокая пиковая скорость. Стабильность при длительной нагрузке не подтверждена испытанием."]
+        return []
 
     def rank_key(c: Candidate):
         tier = PHONE_TIERS.get(c.specs.segment, len(PHONE_TIERS)) if prioritize_tiers else 0
         supported, score = scenario_quality(c, priorities)
         minutes = (c.specs.endurance_minutes or 0) if "battery" in priorities else 0
         scenario_rank = tuple(-value for value in preset_quality(c, profile.scenario)) if profile.scenario else ()
-        return (*scenario_rank, -supported, -score, -minutes, tier, c.price_reference == "unverified",
+        _, stability, peak = performance_evidence(c) if speed_required else (False, 0, 0)
+        active_cooling = speed_required and c.specs.active_cooling is True
+        front_score = (c.specs.front_camera or 0) if front_required else 0
+        return (*scenario_rank, -stability, not active_cooling, -peak, -supported, -score, -minutes,
+                -front_score, tier, c.price_reference == "unverified",
                 c.total_rub, c.model_id, c.offer_id)
 
     ordered = sorted((c for c in candidates if eligible(c, profile, today)
                       and (not profile.scenario or preset_quality(c, profile.scenario)[0])), key=rank_key)
-    if not profile.scenario and not priorities and (budget is None or budget >= 100_000) and not any(
-        criterion in SEGMENTS and choice.mode == "require" for criterion, choice in profile.filters.items()
-    ):
+    if not profile.scenario and not priorities and not profile.filters and not profile.fact_filters and (budget is None or budget >= 100_000):
         premium = [c for c in ordered if c.specs.segment in {"ultra_flagship", "flagship"}]
         if premium:
             ordered = premium
@@ -250,6 +313,14 @@ def rank_candidates(candidates: list[Candidate], profile: Profile, today: date, 
                               row.storage_gb < profile.min_storage_gb, row.price_reference == "unverified", rank_key(row))):
             if sibling.region in editions:
                 continue
+            if any(check_filter(sibling, criterion, profile.filters[criterion], today)[0]
+                   is not (profile.filters[criterion].mode == "require")
+                   for criterion in (
+                       Criterion.TELEPHOTO, Criterion.ULTRAWIDE, Criterion.FRONT_CAMERA, Criterion.PWM,
+                       Criterion.SPEED, Criterion.THERMALS, Criterion.WIRELESS, Criterion.WIRELESS_WATTS, Criterion.REVERSE,
+                   )
+                   if criterion in profile.filters):
+                continue
             if profile.scenario == "no_throttle" and not preset_quality(sibling, profile.scenario)[0]:
                 continue
             matches, caveats = scenario_details(sibling, profile.scenario)
@@ -260,10 +331,11 @@ def rank_candidates(candidates: list[Candidate], profile: Profile, today: date, 
                     caveats.append("Эта версия дороже указанного бюджета.")
                 else:
                     caveats.append("Эта конфигурация не проходит все условия запроса.")
-            editions[sibling.region] = EditionResult(candidate=sibling, tradeoffs=caveats,
+            editions[sibling.region] = EditionResult(candidate=sibling, tradeoffs=caveats + performance_note(sibling),
                                                      request_matches=matches + request_details(sibling, profile, today))
         result.append(SelectionItem(rank=len(result) + 1, score=scenario_quality(c, priorities)[1], candidate=c, explanation=reasons,
-                                    request_matches=facts + request_details(c, profile, today), tradeoffs=tradeoffs,
+                                    request_matches=facts + request_details(c, profile, today),
+                                    tradeoffs=tradeoffs + performance_note(c),
                                     editions=list(editions.values())))
         if len(result) == result_limit:
             break

@@ -59,6 +59,116 @@ async def test_catalog_intents_work_without_ollama_and_preserve_budget():
     assert flip.scenario == "flip" and flip.budget_rub == 100_000
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text", "field", "mode", "budget"), [
+    ("сильный ширик", "ultrawide", "require", None),
+    ("покажи лучший ширик до 90к", "ultrawide", "require", 90_000),
+    ("смартфон с беспроводной зарядкой", "wireless_charging", "require", None),
+    ("телефон без беспроводной зарядки", "wireless_charging", "exclude", None),
+    ("смартфон с реверсивной зарядкой", "reverse_charging", "require", None),
+    ("сильный телевик", "telephoto", "require", None),
+    ("хорошая фронталка до 100к", "front_camera", "require", 100_000),
+    ("высокая производительность", "speed", "require", None),
+    ("смартфон с eSIM", "esim", "require", None),
+    ("без NFC до 50к", "nfc", "exclude", 50_000),
+    ("нужен инфракрасный порт", "infrared", "require", None),
+    ("хороший звук из динамиков", "speakers", "require", None),
+])
+async def test_hardware_intents_work_without_ollama(text, field, mode, budget):
+    profile = await ProfileInterpreter("", "").interpret(text, default_unlimited=True)
+    assert set(profile.filters) == {field}
+    assert profile.filters[field].mode == mode
+    assert profile.budget_rub == budget
+    assert profile.scenario is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text", "budget", "filters"), [
+    ("лучшая автономность", None, {}),
+    ("долгая автономная работа", None, {}),
+    ("какой телефон дольше всех держит заряд", None, {}),
+    ("хочу смартфон, который долго держит заряд", None, {}),
+    ("лучшая автономность до 90к с eSIM и без айфона", 90_000, {"esim": "require", "ios": "exclude"}),
+])
+async def test_battery_preferences_sort_measured_endurance_without_asking_gemma(text, budget, filters):
+    profile = await ProfileInterpreter("", "").interpret(text, default_unlimited=True)
+    assert profile.budget_rub == budget
+    assert {field: choice.mode for field, choice in profile.filters.items()} == filters
+    assert [fact.fact for fact in profile.fact_filters] == ["endurance_minutes"]
+    assert not profile.unverified_requests
+
+
+@pytest.mark.asyncio
+async def test_battery_preference_uses_comparable_measured_runtime():
+    def phone(name, specs):
+        return Candidate(model_id=name, offer_id=name, sku=name, name=name, storage_gb=256, region="global",
+                         price_rub=100, delivery_rub=0, specs=specs)
+
+    profile = await ProfileInterpreter("", "").interpret("лучшая автономность", default_unlimited=True)
+    rows = [phone("Большая батарея", {"battery_mah": 9000}), phone("30 ч", {"endurance_minutes": 1800}),
+            phone("40 ч", {"endurance_minutes": 2400})]
+    assert [item.candidate.name for item in rank_candidates(rows, profile, date.today())] == ["40 ч", "30 ч"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("text", "scenario", "budget", "filters"), [
+    ("ШИМ", "pwm", None, {}),
+    ("низкий ШИМ", "pwm", None, {}),
+    ("низкая глубина ШИМ", "pwm", None, {}),
+    ("подбери смартфон с минимальным мерцанием дисплея до 90 тыс", "pwm", 90_000, {}),
+    ("низкий PWM до 100к, без iOS", "pwm", 100_000, {"ios": "exclude"}),
+    ("низкий ШИМ и с беспроводной зарядкой", "pwm", None, {"wireless_charging": "require"}),
+    ("лидер по фото и видео возможностям до 80к", "photo_video", 80_000, {}),
+    ("смартфон для фото и видео, без айфона", "photo_video", None, {"ios": "exclude"}),
+    ("нужен игровой смартфон без беспроводной зарядки до 90к", "gaming", 90_000,
+     {"wireless_charging": "exclude"}),
+    ("покажи лучшую раскладушку до 100к", "flip", 100_000, {}),
+])
+async def test_paraphrases_preserve_the_same_scenario_and_explicit_constraints(text, scenario, budget, filters):
+    profile = await ProfileInterpreter("", "").interpret(text, default_unlimited=True)
+    assert profile.scenario == scenario
+    assert profile.budget_rub == budget
+    assert {field: choice.mode for field, choice in profile.filters.items()} == filters
+
+
+@pytest.mark.asyncio
+async def test_complex_request_retries_first_clarification_without_discarding_requirements(monkeypatch):
+    parser = ProfileInterpreter("", "", ollama_url="http://localhost:11434", ollama_model="gemma")
+    responses = iter([
+        {"budget_rub": None, "needs_clarification": True},
+        {"budget_rub": None, "scenario": "pwm", "min_storage_gb": 512, "filters": {
+            "low_pwm": {"mode": "require"},
+        }, "fact_filters": [
+            {"fact": "pwm_modulation_pct", "label": "Глубина ШИМ", "operator": "max", "value": 15},
+        ]},
+    ])
+
+    async def complete(*args):
+        return next(responses)
+
+    monkeypatch.setattr(parser, "complete", complete)
+    profile = await parser.interpret(
+        "смартфон с ШИМ до 15%, память от 512 ГБ, без айфона и до 80к", default_unlimited=True,
+    )
+    assert profile.scenario == "pwm"
+    assert profile.budget_rub == 80_000
+    assert profile.min_storage_gb == 512
+    assert set(profile.filters) == {"ios"}
+    assert profile.fact_filters[0].value == 15
+
+
+@pytest.mark.asyncio
+async def test_budget_only_model_answer_does_not_discard_the_rest_of_a_request(monkeypatch):
+    parser = ProfileInterpreter("", "", ollama_url="http://localhost:11434", ollama_model="gemma")
+
+    async def complete(*args):
+        return {"budget_rub": 80_000}
+
+    monkeypatch.setattr(parser, "complete", complete)
+    with pytest.raises(ClarificationRequired):
+        await parser.interpret("до 80 тыс, надо снимать концерты и клипы", default_unlimited=True)
+
+
 def test_stability_intent_keeps_additional_requirements():
     profile = {"scenario": "gaming", "budget_rub": 80_000,
                "unverified_requests": ["чтоб не троттлил", "прямой видеовыход"]}

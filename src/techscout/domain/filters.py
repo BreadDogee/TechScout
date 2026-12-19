@@ -18,6 +18,10 @@ class PhoneSpecs(BaseModel):
     ultrawide: Score | None = None
     main_camera: Score | None = None
     front_camera: Score | None = None
+    front_camera_details: Annotated[str, Field(max_length=240)] | None = None
+    front_camera_source_url: Annotated[str, Field(pattern=r"^https://[^\s]+$")] | None = None
+    telephoto_details: Annotated[str, Field(max_length=240)] | None = None
+    telephoto_source_url: Annotated[str, Field(pattern=r"^https://[^\s]+$")] | None = None
     endurance: Score | None = None
     durability: Score | None = None
     speed: Score | None = None
@@ -29,6 +33,7 @@ class PhoneSpecs(BaseModel):
     pwm_modulation_pct: Annotated[float, Field(ge=0, le=100)] | None = None
     pwm_hz: Annotated[int, Field(gt=0)] | None = None
     pwm_note: Annotated[str, Field(max_length=240)] | None = None
+    pwm_source_url: Annotated[str, Field(pattern=r"^https://[^\s]+$")] | None = None
     photo_note: Annotated[str, Field(max_length=240)] | None = None
     photo_quality: Annotated[int, Field(ge=0, le=100)] | None = None
     video_note: Annotated[str, Field(max_length=240)] | None = None
@@ -72,6 +77,15 @@ class PhoneSpecs(BaseModel):
     os_update_generations: Annotated[int, Field(gt=0)] | None = None
     security_update_years: Annotated[int, Field(gt=0)] | None = None
     segment: Segment | None = None
+
+    @property
+    def has_wireless_charging(self) -> bool | None:
+        if self.wireless_watts is None:
+            return self.wireless_charging
+        supported = self.wireless_watts > 0
+        if self.wireless_charging is not None and self.wireless_charging != supported:
+            return None
+        return supported
 
 
 class Criterion(StrEnum):
@@ -118,6 +132,7 @@ class FilterChoice(BaseModel):
 CATALOG_FACTS = (set(PhoneSpecs.model_fields) - {
     "image_url", "support_policy_url", "support_notes", "active_cooling_source_url",
     "stress_test_source_url", "cpu_test_source_url", "thermal_test_note", "thermal_test_source_url",
+    "front_camera_source_url", "telephoto_source_url", "pwm_source_url",
 }) | {"ram_gb", "storage_gb", "region", "nfc_payment"}
 
 

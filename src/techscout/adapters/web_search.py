@@ -135,9 +135,11 @@ class PageText(HTMLParser):
         else:
             words = re.compile(
                 r"\b(?:gb|tb|ram|rom)\b|ОЗУ|ГБ|ТБ|\d+GB|\d+TB|storage|capacity|charger|charging|battery|"
-                r"обновлен|аккумулятор|миллиампер|processor|chipset|Snapdragon|Dimensity|AnTuTu|Geekbench|"
+                r"обновлен|аккумулятор|зарядк|миллиампер|processor|chipset|Snapdragon|Dimensity|AnTuTu|Geekbench|"
                 r"WiFi Websurfing|web browsing|battery runtime|\bmAh\b|\bnits\b|\bHz\b|"
                 r"security|update|eSIM|NFC|HDR|телефото|ultra wide|display|Android|iOS|OS upgrades|"
+                r"селфи|фронтал|selfie|front.facing|front.camera|telephoto|fingerprint|сканер отпечат|"
+                r"инфракрасн|ик-порт|infrared|liDAR|лидар|"
                 r"stress test|throttl|Wild Life|China version|Chinese version|global version|frame rate|\bfps\b|\bPWM\b|ШИМ|modulation|amplitude|"
                 r"\bLTE\b|\bVoLTE\b|TD-LTE|FDD-LTE|band\s+\d|网络频段|系统升级|安全更新|视频录制|电池|充电|摄像头", re.I
             )

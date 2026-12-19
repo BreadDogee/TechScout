@@ -1,6 +1,6 @@
 # TechScout · учебный проект М01–М17
 
-[Команда и порядок работы](docs/team.md)
+[Команда и порядок работы](docs/team.md) · [Лабораторные по веткам](docs/BRANCHES.md)
 
 [Запуск на другом компьютере](START-HERE.md)
 
@@ -56,3 +56,7 @@ SQL миграций и тесты: `uv run alembic upgrade head`, `uv run pytes
 UI: http://localhost:3000 после `docker compose up --build`. Локально без Docker: запустить backend, затем `cd frontend && npm install && npm run dev` и открыть http://localhost:5173.
 
 `npm run schemas`, `npm run test`, `npm run build`; `npm run test:e2e` требует работающего стенда и браузера Playwright.
+
+## ЛР 9 и Git
+
+[Ветки](docs/BRANCHES.md) · [Статус и недостающие проверки](docs/STATUS.md) · [Чек-лист](docs/CHECKLIST-M01-M17.md) · [Курсовая записка](docs/coursework.md). Это рабочий кандидат, не подтверждение завершения всех критериев.

@@ -599,6 +599,54 @@ export const schemas = {
         ],
         "title": "Front Camera"
       },
+      "front_camera_details": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 240
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Front Camera Details"
+      },
+      "front_camera_source_url": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^https://[^\\s]+$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Front Camera Source Url"
+      },
+      "telephoto_details": {
+        "anyOf": [
+          {
+            "type": "string",
+            "maxLength": 240
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Telephoto Details"
+      },
+      "telephoto_source_url": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^https://[^\\s]+$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Telephoto Source Url"
+      },
       "endurance": {
         "anyOf": [
           {
@@ -739,6 +787,18 @@ export const schemas = {
           }
         ],
         "title": "Pwm Note"
+      },
+      "pwm_source_url": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^https://[^\\s]+$"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "title": "Pwm Source Url"
       },
       "photo_note": {
         "anyOf": [

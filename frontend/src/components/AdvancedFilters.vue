@@ -82,8 +82,6 @@ function setValue(current, code, value) {
       <span v-if="Object.keys(modelValue).length" class="filter-count">{{ Object.keys(modelValue).length }}</span>
     </summary>
     <p class="filter-guide">– Неважно · ✓ Обязательно · ✕ Исключить</p>
-    <p class="filter-guide">Оценки качества — от 4 из 5. Если значение неизвестно, модель не проходит выбранное условие.</p>
-    <p class="filter-guide">В этом подборе быстрая ОС — OriginOS или ColorOS, управление ОЗУ — OriginOS. Фильтр сильного телеобъектива исключает iPhone.</p>
     <button v-if="Object.keys(modelValue).length" class="filter-reset" type="button" @click="emit('update:modelValue', {})">
       Сбросить параметры
     </button>
