@@ -19,6 +19,17 @@ def test_health_ready_version(client):
         assert r.status_code == 200 and r.headers["X-Request-Id"]
 
 
+def test_repository_dependency_override_reaches_catalog_and_selections(client, monkeypatch):
+    from techscout.api.dependencies import get_repository
+
+    monkeypatch.setitem(client.app.dependency_overrides, get_repository, lambda: MemoryRepository([]))
+
+    assert client.get("/v1/catalog").json() == []
+    result = client.post("/v1/selections", json={"budget_rub": 30000, "confirmed": True})
+    assert result.status_code == 201
+    assert result.json()["status"] == "empty"
+
+
 @pytest.mark.parametrize("budget", [0, -1, "abc"])
 def test_bad_budget(client, budget):
     r = client.post("/v1/selections", json={"budget_rub": budget, "confirmed": True})
@@ -139,6 +150,31 @@ def test_import_auth_and_rows(client):
 
 def test_bad_login(client):
     assert client.post("/v1/auth/token", json={"email":"admin@example.test","password":"bad"}).status_code == 401
+
+
+@pytest.mark.parametrize("broker_unavailable", [False, True])
+def test_async_import_keeps_durable_job_when_broker_is_unavailable(client, monkeypatch, broker_unavailable):
+    from unittest.mock import AsyncMock
+
+    from techscout.api.dependencies import get_api_settings, get_import_broker
+
+    settings = client.app.state.settings.model_copy(update={"async_import": True})
+    broker = AsyncMock()
+    if broker_unavailable:
+        broker.publish.side_effect = OSError("broker unavailable")
+    monkeypatch.setitem(client.app.dependency_overrides, get_api_settings, lambda: settings)
+    monkeypatch.setitem(client.app.dependency_overrides, get_import_broker, lambda: broker)
+    auth = client.post("/v1/auth/token", json={"email": "admin@example.test", "password": "test-only-password"})
+    headers = {"Authorization": "Bearer " + auth.json()["access_token"]}
+    csv = "model_id,offer_id,name,sku,storage_gb,region,price_rub,delivery_rub\nm1,o1,Example,s1,128,global,100,10\n"
+
+    response = client.post("/v1/imports", files={"file": ("demo.csv", csv)}, headers=headers)
+
+    assert response.status_code == 202
+    import_id = response.json()["id"]
+    assert response.json()["status"] == "uploaded"
+    broker.publish.assert_awaited_once_with(import_id)
+    assert client.get(f"/v1/imports/{import_id}", headers=headers).json()["status"] == "uploaded"
 
 
 def test_metrics(client):

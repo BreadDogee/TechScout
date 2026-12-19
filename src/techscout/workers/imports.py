@@ -1,13 +1,16 @@
 import asyncio
 import json
-import logging
 import random
 import signal
 from uuid import UUID
+
 import asyncpg
 import aio_pika
-from techscout.config import get_settings
+import structlog
+
 from techscout.adapters.postgres import PostgresRepository
+from techscout.config import get_settings
+from techscout.logging import configure_logging
 
 
 async def process_with_retry(repo, ident):
@@ -23,6 +26,8 @@ async def process_with_retry(repo, ident):
 
 async def main():
     s=get_settings()
+    configure_logging(s.log_level)
+    logger = structlog.get_logger(component="import_worker")
     pool=await asyncpg.create_pool(s.database_url.get_secret_value(),command_timeout=5,min_size=1,max_size=5)
     repo=PostgresRepository(pool)
     stop=asyncio.Event()
@@ -37,8 +42,8 @@ async def main():
                     if stop.is_set():
                         break
                     await process_with_retry(repo,ident)
-            except Exception:
-                logging.warning('pending_scan_failed')
+            except Exception as error:
+                logger.warning("pending_scan_failed", error_type=type(error).__name__)
             try:
                 await asyncio.wait_for(stop.wait(),timeout=5)
             except TimeoutError:
@@ -65,8 +70,8 @@ async def main():
                     tag=await queue.consume(handler)
                     await stop.wait()
                     await queue.cancel(tag)
-            except Exception:
-                logging.warning('broker_unavailable')
+            except Exception as error:
+                logger.warning("broker_unavailable", error_type=type(error).__name__)
                 try:
                     await asyncio.wait_for(stop.wait(), timeout=5)
                 except TimeoutError:

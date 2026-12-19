@@ -5,11 +5,11 @@ from collections import defaultdict
 from datetime import date, timedelta
 from decimal import Decimal
 from itertools import islice
-import logging
 from time import monotonic
 from urllib.parse import urlsplit
 
 import httpx
+import structlog
 
 from techscout.adapters.web_search import WebSearch, matches_model, model_words, source_kind
 from techscout.adapters.support_registry import SupportRegistry
@@ -297,8 +297,8 @@ class LiveCheck:
             try:
                 await self.discover_missing_prices(date.today())
                 await self.refresh_known_prices(date.today())
-            except Exception:
-                logging.getLogger("techscout").exception("weekly_market_prices_refresh_failed")
+            except Exception as error:
+                structlog.get_logger().error("weekly_market_prices_refresh_failed", error_type=type(error).__name__)
             await asyncio.sleep(3600)
 
     async def check(self, rows: list[Candidate], profile: Profile, today: date):
