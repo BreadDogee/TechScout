@@ -1,5 +1,6 @@
 import os
 import pytest
+from datetime import date, timedelta
 from uuid import uuid4
 from techscout.services.selection import SelectionService
 from techscout.domain.models import Profile
@@ -40,5 +41,19 @@ async def test_postgres_import_and_selection():
         candidate = next(item.candidate for item in result.items if item.candidate.model_id == model)
         assert [(option.ram_gb, option.storage_gb) for option in candidate.configurations] == [(8, 128), (16, 1024)]
         assert await repo.selection(result.id) == result
+        today = date.today()
+        cutoff = today - timedelta(days=7)
+        assert await repo.claim_price_check(candidate, today, cutoff)
+        assert not await repo.claim_price_check(candidate, today, cutoff)
+        checked = candidate.model_copy(update={"price_rub": 150, "price_checked_on": today,
+                                              "price_reference": "ozon_listing"})
+        assert await repo.save_market_price(checked, ("12345",))
+        restarted = PostgresRepository(pool)
+        assert (await restarted.price_checks())[offer] == (("12345",), today)
+        persisted = next(row for row in await restarted.candidates() if row.offer_id == offer)
+        assert (persisted.price_rub, persisted.price_reference, persisted.price_checked_on) == (
+            150, "ozon_listing", today,
+        )
+        assert (await restarted.selection(result.id)) == result
     finally:
         await pool.close()
