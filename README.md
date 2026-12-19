@@ -8,6 +8,14 @@
 
 Python 3.13: `uv sync`, `uv run python -m techscout`, затем `uv run pytest -q`. API: http://localhost:8080/docs. По умолчанию память и 24 вымышленных модели.
 
+## Устройство HTTP API
+
+- [Роутер API](src/techscout/api/v1.py) объявляет маршруты с префиксом `/v1`. [Фабрика приложения](src/techscout/app.py) подключает роутер и системные маршруты.
+- [Настройка логгера](src/techscout/logging.py) включает JSON-журнал в stdout через structlog. Уровень задаётся переменной `TECHSCOUT_LOG_LEVEL`.
+- [Middleware](src/techscout/api/middleware.py) связывает ответ и запись журнала через `X-Request-Id`, измеряет время запроса и собирает метрики Prometheus.
+
+Отправьте `curl.exe -i -H "X-Request-Id: demo" http://localhost:8080/health` и найдите `request_id` со значением `demo` в stdout API или в выводе `docker compose logs api`.
+
 ## PostgreSQL
 
 Скопируйте `.env.example` в `.env`, задайте пароль администратора и случайный JWT-секрет (не менее 32 символов). `docker compose up --build`: база, миграции, однократное заполнение пустого каталога учебными данными и API. Для отключения учебного наполнения перед запуском задайте `TECHSCOUT_LOAD_DEMO=false` в окружении оболочки. Не использовать этот стенд в production.
