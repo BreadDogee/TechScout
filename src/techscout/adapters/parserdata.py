@@ -1,12 +1,12 @@
 import asyncio
 from decimal import Decimal, InvalidOperation
-import logging
 
 import httpx
+import structlog
 
 
 DOMAINS = ("ozon.ru", "wildberries.ru", "market.yandex.ru")
-log = logging.getLogger(__name__)
+log = structlog.get_logger()
 
 
 def positive_price(value):
@@ -45,5 +45,5 @@ class ParserData:
                 if links:
                     return await self.job(client, "offers", {"products": [{"link": url} for url in links]})
         except (TimeoutError, httpx.HTTPError, KeyError, ValueError, TypeError) as error:
-            log.info("ParserData price check incomplete (%s)", type(error).__name__)
+            log.info("parserdata_price_check_incomplete", error_type=type(error).__name__)
         return []

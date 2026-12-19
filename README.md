@@ -10,8 +10,8 @@ Python 3.13: `uv sync`, `uv run python -m techscout`, затем `uv run pytest 
 
 ## Устройство HTTP API
 
-- [Роутер API](src/techscout/api/v1.py) объявляет маршруты с префиксом `/v1`. [Фабрика приложения](src/techscout/app.py) подключает роутер и системные маршруты.
-- [Настройка логгера](src/techscout/logging.py) включает JSON-журнал в stdout через structlog. Уровень задаётся переменной `TECHSCOUT_LOG_LEVEL`.
+- [Роутер API](src/techscout/api/v1.py) объявляет маршруты с префиксом `/v1`. Обработчики получают сервисы и хранилище через [зависимости FastAPI](src/techscout/api/dependencies.py). [Фабрика приложения](src/techscout/app.py) подключает роутер и системные маршруты.
+- [Общая настройка логгера](src/techscout/logging.py) включает JSON-журнал в stdout для API и [воркера импорта](src/techscout/workers/imports.py). Уровень задаётся переменной `TECHSCOUT_LOG_LEVEL`. Журналы обоих процессов доступны через `docker compose logs api worker`.
 - [Middleware](src/techscout/api/middleware.py) связывает ответ и запись журнала через `X-Request-Id`, измеряет время запроса и собирает метрики Prometheus.
 
 Отправьте `curl.exe -i -H "X-Request-Id: demo" http://localhost:8080/health` и найдите `request_id` со значением `demo` в stdout API или в выводе `docker compose logs api`.
