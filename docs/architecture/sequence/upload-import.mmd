@@ -1,0 +1,36 @@
+sequenceDiagram
+ actor A as Администратор
+ participant UI as Браузер
+ participant API as API
+ participant D as PostgreSQL
+ participant Q as RabbitMQ
+ participant W as Worker
+ A->>UI: Выбрать CSV
+ UI->>API: POST /v1/imports
+ alt Нет доступа (AC-08.2)
+ API-->>UI: 401 / 403
+ else Доступ есть
+ alt Неверный файл (AC-09.2)
+ API-->>UI: 413 / 422
+ else Файл принят
+ API->>D: Сохранить задание uploaded и файл
+ D-->>API: ID, commit
+ API->>Q: ImportUploaded(import_id), подтверждение публикации
+ API-->>UI: 202 + import_id
+ Q->>W: ImportUploaded(import_id)
+ W->>D: Проверить состояние и обработать транзакционно
+ loop Строка CSV
+ alt Корректна (AC-09.1)
+ W->>D: Upsert точной записи
+ else Ошибочна (AC-09.3)
+ W->>D: Сохранить отклонение и причину
+ end
+ end
+ W->>D: Completed и счётчики, commit
+ W-->>Q: ack
+ end
+ end
+ UI->>API: GET /v1/imports/{id}
+ API->>D: Отчёт
+ D-->>API: Статус, счётчики и строки
+ API-->>UI: 200 (AC-10.1)

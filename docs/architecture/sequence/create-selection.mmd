@@ -1,0 +1,39 @@
+sequenceDiagram
+ actor B as Покупатель
+ participant UI as Браузер
+ participant API as Сервис API
+ participant K as Кеш
+ participant O as OpenRouter
+ participant D as База данных
+ B->>UI: Описывает задачи и бюджет
+ UI->>API: POST /v1/profiles/interpretations
+ alt Некорректный текст (AC-01.2)
+ API-->>UI: 422
+ else Текст корректен
+ API->>K: Профиль по хешу (ЛР 6А)
+ opt Промах
+ API->>O: Распознать в структуру
+ O-->>API: JSON или отказ
+ end
+ alt Отказ распознавания (AC-02.1)
+ API-->>UI: 503, предложить анкету
+ else Профиль распознан
+ API-->>UI: Черновик профиля и вопросы
+ end
+ end
+ B->>UI: Заполняет / правит и подтверждает профиль
+ UI->>API: POST /v1/selections {profile, confirmed:true}
+ alt Нет бюджета (AC-01.3) или подтверждения
+ API-->>UI: 422
+ else Профиль подтверждён
+ API->>D: Кандидаты по модификации, обязательным условиям, бюджету
+ D-->>API: Факты, предложения, источники
+ API->>API: Фильтры и ранжирование до 3 моделей
+ API->>D: Записать подборку и позиции
+ D-->>API: ID
+ alt Нет вариантов (AC-03.3)
+ API-->>UI: 201 empty и какое условие пересмотреть
+ else Есть варианты (AC-03.1, AC-03.2)
+ API-->>UI: 201 found, объяснения и учебные предложения
+ end
+ end

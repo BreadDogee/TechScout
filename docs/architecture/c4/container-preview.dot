@@ -1,0 +1,33 @@
+digraph TechScout {
+ graph [rankdir=TB, bgcolor="#F5F7FA", pad="0.34", nodesep="0.65", ranksep="0.6", splines=polyline, fontname="DejaVu Sans", labelloc=t, label=<<FONT POINT-SIZE="22"><B>TechScout · C4 Container</B></FONT><BR/><FONT POINT-SIZE="12">Модульный монолит + отдельный обработчик загрузок</FONT>>];
+ node [shape=box,style="rounded,filled",fillcolor="#FFFFFF",color="#A6B6C7",penwidth=1.3,fontname="DejaVu Sans",fontsize=11,margin="0.22,0.12"];
+ edge [fontname="DejaVu Sans",fontsize=10,color="#526A7D",fontcolor="#405769",arrowsize=0.7];
+ buyer [label="Покупатель\nЧеловек",fillcolor="#E6EEF7"];
+ admin [label="Администратор каталога\nЧеловек",fillcolor="#E6EEF7"];
+ {rank=same; buyer; admin;}
+ subgraph cluster_system {
+  label=<<B>Граница системы TechScout</B>>; labelloc=t; labeljust=l; fontsize=14; fontname="DejaVu Sans"; color="#91A9C0"; style="rounded,filled"; fillcolor="#EFF4F9"; margin=24;
+  frontend [label=<<B>Браузерное приложение</B><BR/><FONT POINT-SIZE="10">Vue 3 / Vite 6 · ЛР 8</FONT><BR/>Анкета, подбор, сравнение, управление>,fillcolor="#FFFFFF"];
+  api [label=<<B>API · модульный монолит</B><BR/><FONT POINT-SIZE="10">Python 3.13 / FastAPI · ЛР 3</FONT><BR/>Профиль · Подбор · Каталог<BR/>Загрузки · Доступ>,fillcolor="#DCE9F9",color="#638DB7",penwidth=1.7];
+  db [shape=cylinder,label=<<B>PostgreSQL 17</B><BR/><FONT POINT-SIZE="10">ЛР 4А</FONT><BR/>Каталог, предложения, подборки,<BR/>загрузки и отчёты>,fillcolor="#E0F2E8",color="#6C9F87"];
+  cache [shape=cylinder,label=<<B>Valkey 8</B><BR/><FONT POINT-SIZE="10">ЛР 6А · опциональный кеш</FONT><BR/>Черновики распознавания>,fillcolor="#E0F2E8",color="#6C9F87"];
+  broker [shape=cylinder,label=<<B>RabbitMQ 4</B><BR/><FONT POINT-SIZE="10">ЛР 6А</FONT><BR/>Очередь загрузок>,fillcolor="#FFF0D5",color="#C3A06B"];
+  worker [label=<<B>Обработчик загрузок</B><BR/><FONT POINT-SIZE="10">Python 3.13 · ЛР 6А</FONT><BR/>Тот же код, отдельный процесс<BR/>Валидация CSV, транзакции>,fillcolor="#FFF0D5",color="#C3A06B"];
+  frontend -> api [label="HTTPS / JSON"];
+  api -> db [label="SQL / TCP\nчтение, запись",weight=5];
+  api -> cache [label="Redis protocol\nпромах не блокирует"];
+  api -> broker [label="AMQP: ImportUploaded\nпосле commit"];
+  broker -> worker [label="AMQP: событие / ID"];
+  worker -> db [label="SQL / TCP\nсостояние и отчёт"];
+  {rank=same; cache; broker;}
+ }
+ router [label="OpenRouter\nВнешняя система\nТолько распознавание",fillcolor="#E6EEF7"];
+ metrics [label="Сбор метрик\nВнешняя система",fillcolor="#E6EEF7"];
+ monitor [label="Проверка живости\nВнешняя система",fillcolor="#E6EEF7"];
+ buyer -> frontend [label="HTTPS"];
+ admin -> frontend [label="HTTPS"];
+ api -> router [label="HTTPS / JSON",constraint=false];
+ metrics -> api [label="GET /metrics",constraint=false];
+ monitor -> api [label="GET /health",constraint=false];
+
+}
