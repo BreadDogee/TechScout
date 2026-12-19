@@ -9,6 +9,7 @@ COPY --from=build /wheels /wheels
 RUN pip install --no-cache-dir --no-index --find-links=/wheels techscout && rm -rf /wheels && useradd --system --uid 10001 techscout
 COPY migrations migrations
 COPY alembic.ini .
+COPY seeds seeds
 USER techscout
 EXPOSE 8080
 CMD ["python","-m","techscout"]
