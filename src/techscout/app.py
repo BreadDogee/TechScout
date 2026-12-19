@@ -7,6 +7,7 @@ from argon2 import PasswordHasher
 from fastapi import FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse, Response
+from prometheus_client import CollectorRegistry, Counter, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from pydantic import BaseModel, Field
 from techscout.api.auth import token, admin_from_header, password_matches
 from techscout.config import Settings, get_settings
@@ -42,6 +43,9 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
     admin_hash = PasswordHasher().hash(s.admin_password.get_secret_value()) if s.admin_password.get_secret_value() else ""
     memory = repository if repository is not None else MemoryRepository(demo_candidates())
     log = logging.getLogger("techscout")
+    registry = CollectorRegistry()
+    count = Counter("techscout_http_requests_total", "HTTP requests", ["method", "route", "status"], registry=registry)
+    duration = Histogram("techscout_http_duration_seconds", "Request duration", ["method", "route"], registry=registry)
 
     def interpreter(cache=None):
         return parser or ProfileInterpreter(
@@ -106,6 +110,8 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
             response = problem(req, 500, "Внутренняя ошибка")
         route = getattr(req.scope.get("route"), "path", "unmatched")
         elapsed = time.perf_counter() - start
+        count.labels(req.method, route, str(response.status_code)).inc()
+        duration.labels(req.method, route).observe(elapsed)
         response.headers["X-Request-Id"] = req.state.request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
@@ -130,6 +136,10 @@ def create_app(settings: Settings | None = None, repository=None, parser=None) -
         except Exception:
             pass
         raise HTTPException(503, "Хранилище недоступно")
+
+    @app.get("/metrics", include_in_schema=False)
+    async def metrics():
+        return Response(generate_latest(registry), media_type=CONTENT_TYPE_LATEST)
 
     @app.post("/v1/profiles/interpretations", response_model=Profile)
     async def interpret(body: TextInput):

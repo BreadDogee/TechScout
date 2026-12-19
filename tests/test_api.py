@@ -141,6 +141,11 @@ def test_bad_login(client):
     assert client.post("/v1/auth/token", json={"email":"admin@example.test","password":"bad"}).status_code == 401
 
 
+def test_metrics(client):
+    client.get('/health')
+    assert "techscout_http_requests_total" in client.get('/metrics').text
+
+
 def test_role_and_expired_token(client):
     import jwt
     from datetime import datetime, timedelta, timezone

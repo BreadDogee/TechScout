@@ -1,0 +1,11 @@
+groups:
+  - name: techscout
+    rules:
+      - alert: TechScoutUnavailable
+        expr: up{job="techscout"} == 0
+        for: 1m
+        labels: {severity: critical}
+      - alert: TechScoutHighErrorRate
+        expr: sum(rate(techscout_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(techscout_http_requests_total[5m])), 0.001) > 0.05
+        for: 5m
+        labels: {severity: warning}
