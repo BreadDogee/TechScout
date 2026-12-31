@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="TECHSCOUT_", env_file=".env", extra="forbid")
+    model_config = SettingsConfigDict(env_prefix="TECHSCOUT_", env_file=".env", extra="ignore")
     backend: Literal["memory", "postgres"] = "memory"
     environment: Literal["development", "test", "production"] = "development"
     version: str = "0.7.0"
@@ -29,6 +29,8 @@ class Settings(BaseSettings):
     cache_url: SecretStr = SecretStr("")
     broker_url: SecretStr = SecretStr("")
     async_import: bool = False
+    import_max_attempts: int = Field(3, ge=1, le=8)
+    probe_timeout: float = Field(1.0, gt=0, le=5)
 
 
 @lru_cache

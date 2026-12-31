@@ -90,7 +90,7 @@ class MemoryRepository:
     async def selection(self, selection_id):
         return self._selections.get(selection_id)
 
-    async def exclude(self, model_id):
+    async def exclude(self, model_id, *, actor=None):
         found = False
         async with self._lock:
             for k, candidate in self._candidates.items():

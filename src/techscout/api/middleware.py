@@ -45,8 +45,7 @@ async def request_context(
 
         route = getattr(request.scope.get("route"), "path", "unmatched")
         elapsed = perf_counter() - start
-        state.request_count.labels(request.method, route, str(response.status_code)).inc()
-        state.request_duration.labels(request.method, route).observe(elapsed)
+        state.metrics.observe(request.method, route, response.status_code, elapsed)
         response.headers[REQUEST_ID_HEADER] = request_id
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
