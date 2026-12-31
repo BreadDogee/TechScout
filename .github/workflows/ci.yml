@@ -24,7 +24,7 @@ jobs:
       - run: |
           for i in 1 2 3; do alembic upgrade head && alembic downgrade base || exit 1; done
           alembic upgrade head
-      - run: pytest --cov=techscout.domain --cov-report=term-missing --cov-fail-under=70
+      - run: pytest --cov=techscout.domain --cov-report=term-missing --cov-fail-under=95
       - run: python scripts/check_boundaries.py
   frontend:
     runs-on: ubuntu-latest
