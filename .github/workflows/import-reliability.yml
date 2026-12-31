@@ -1,0 +1,67 @@
+name: Import reliability
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  delivery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: techscout
+          POSTGRES_PASSWORD: techscout
+          POSTGRES_DB: imports_test
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U techscout -d imports_test"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        env:
+          RABBITMQ_DEFAULT_USER: imports_test
+          RABBITMQ_DEFAULT_PASS: imports_test
+        ports: [5672:5672]
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q check_port_connectivity"
+          --health-start-period 20s --health-interval 5s --health-timeout 5s --health-retries 12
+      cache:
+        image: valkey/valkey:8-alpine
+        ports: [6379:6379]
+        options: >-
+          --health-cmd "valkey-cli ping"
+          --health-interval 3s --health-timeout 3s --health-retries 15
+    env:
+      TECHSCOUT_DATABASE_URL: postgresql://techscout:techscout@localhost:5432/imports_test
+      TEST_DATABASE_URL: postgresql://techscout:techscout@localhost:5432/imports_test
+      TEST_BROKER_URL: amqp://imports_test:imports_test@127.0.0.1:5672/
+      TEST_CACHE_URL: redis://127.0.0.1:6379/0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -e . pytest pytest-asyncio
+      - run: alembic upgrade head
+      - name: Exercise delivery, duplicates, rollback, dead letters and draft caching
+        run: >-
+          python -m pytest -v --junitxml=import-results.xml
+          tests/test_import_worker.py tests/test_import_resilience.py
+          tests/test_import_recovery_integration.py
+      - name: Require the integration tests to run
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          cases = ET.parse("import-results.xml").findall(".//testcase")
+          if not cases or any(case.find("skipped") is not None for case in cases):
+              raise SystemExit("Missing test results or skipped reliability checks")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: import-results
+          path: import-results.xml
+          retention-days: 14

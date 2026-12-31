@@ -19,18 +19,11 @@ services:
       retries: 15
   migrate:
     build: .
-    command:
-    - alembic
-    - upgrade
-    - head
+    command: ["sh", "-ec", "alembic upgrade head && python -m techscout.runtime_role"]
     environment:
+      RUNTIME_DB_PASSWORD: ${RUNTIME_DB_PASSWORD:-demo-runtime}
       TECHSCOUT_BACKEND: postgres
       TECHSCOUT_DATABASE_URL: postgresql://techscout:${POSTGRES_PASSWORD:-techscout}@db:5432/techscout
-      TECHSCOUT_JWT_SECRET: ${TECHSCOUT_JWT_SECRET:-}
-      TECHSCOUT_ADMIN_EMAIL: ${TECHSCOUT_ADMIN_EMAIL:-admin@example.test}
-      TECHSCOUT_ADMIN_PASSWORD: ${TECHSCOUT_ADMIN_PASSWORD:-}
-      TECHSCOUT_OPENROUTER_KEY: ${TECHSCOUT_OPENROUTER_KEY:-}
-      TECHSCOUT_OPENROUTER_MODEL: ${TECHSCOUT_OPENROUTER_MODEL:-}
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
     depends_on:
       db:
@@ -44,12 +37,8 @@ services:
     environment:
       TECHSCOUT_BACKEND: postgres
       TECHSCOUT_DATABASE_URL: postgresql://techscout:${POSTGRES_PASSWORD:-techscout}@db:5432/techscout
-      TECHSCOUT_JWT_SECRET: ${TECHSCOUT_JWT_SECRET:-}
-      TECHSCOUT_ADMIN_EMAIL: ${TECHSCOUT_ADMIN_EMAIL:-admin@example.test}
-      TECHSCOUT_ADMIN_PASSWORD: ${TECHSCOUT_ADMIN_PASSWORD:-}
-      TECHSCOUT_OPENROUTER_KEY: ${TECHSCOUT_OPENROUTER_KEY:-}
-      TECHSCOUT_OPENROUTER_MODEL: ${TECHSCOUT_OPENROUTER_MODEL:-}
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
+      TECHSCOUT_ADMIN_EMAIL: ${TECHSCOUT_ADMIN_EMAIL:-admin@example.test}
       TECHSCOUT_LOAD_DEMO: ${TECHSCOUT_LOAD_DEMO:-true}
       TECHSCOUT_DEMO_CATALOG: ${TECHSCOUT_DEMO_CATALOG:-nanoreview}
     depends_on:
@@ -71,6 +60,7 @@ services:
       - rabbitmq-diagnostics
       - -q
       - ping
+      start_period: 20s
       interval: 5s
       timeout: 5s
       retries: 15
@@ -87,10 +77,13 @@ services:
       retries: 10
   api:
     build: .
+    stop_grace_period: 40s
     restart: unless-stopped
-    environment: &id001
+    environment:
       TECHSCOUT_BACKEND: postgres
-      TECHSCOUT_DATABASE_URL: postgresql://techscout:${POSTGRES_PASSWORD:-techscout}@db:5432/techscout
+      TECHSCOUT_DATABASE_URL: postgresql://techscout_runtime:${RUNTIME_DB_PASSWORD:-demo-runtime}@db:5432/techscout
+      TECHSCOUT_PROBE_TIMEOUT: ${TECHSCOUT_PROBE_TIMEOUT:-1.0}
+      TECHSCOUT_VERSION: ${TECHSCOUT_VERSION:-0.7.0}
       TECHSCOUT_JWT_SECRET: ${TECHSCOUT_JWT_SECRET:-}
       TECHSCOUT_ADMIN_EMAIL: ${TECHSCOUT_ADMIN_EMAIL:-admin@example.test}
       TECHSCOUT_ADMIN_PASSWORD: ${TECHSCOUT_ADMIN_PASSWORD:-}
@@ -108,6 +101,7 @@ services:
       TECHSCOUT_PARSERDATA_TOKEN: ${TECHSCOUT_PARSERDATA_TOKEN:-}
       TECHSCOUT_BROKER_URL: amqp://techscout:${RABBITMQ_PASSWORD:-techscout}@broker:5672/
       TECHSCOUT_ASYNC_IMPORT: 'true'
+      TECHSCOUT_IMPORT_MAX_ATTEMPTS: ${TECHSCOUT_IMPORT_MAX_ATTEMPTS:-3}
       TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
       TECHSCOUT_LOG_LEVEL: ${TECHSCOUT_LOG_LEVEL:-info}
     depends_on:
@@ -128,17 +122,25 @@ services:
       retries: 10
   worker:
     build: .
+    stop_grace_period: 40s
     restart: unless-stopped
     command:
     - python
     - -m
     - techscout.workers.imports
-    environment: *id001
+    environment:
+      TECHSCOUT_BACKEND: postgres
+      TECHSCOUT_DATABASE_URL: postgresql://techscout_runtime:${RUNTIME_DB_PASSWORD:-demo-runtime}@db:5432/techscout
+      TECHSCOUT_BROKER_URL: amqp://techscout:${RABBITMQ_PASSWORD:-techscout}@broker:5672/
+      TECHSCOUT_ASYNC_IMPORT: 'true'
+      TECHSCOUT_IMPORT_MAX_ATTEMPTS: ${TECHSCOUT_IMPORT_MAX_ATTEMPTS:-3}
+      TECHSCOUT_ENVIRONMENT: ${TECHSCOUT_ENVIRONMENT:-development}
+      TECHSCOUT_LOG_LEVEL: ${TECHSCOUT_LOG_LEVEL:-info}
     depends_on:
       seed:
         condition: service_completed_successfully
       broker:
-        condition: service_healthy
+        condition: service_started
   browser:
     build: browser
     restart: unless-stopped

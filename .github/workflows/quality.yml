@@ -1,0 +1,40 @@
+name: Domain quality
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: python -m pip install -e . 'pytest>=8,<9' 'pytest-asyncio>=0.25,<2' 'pytest-cov>=6,<8'
+      - name: Run fast domain tests
+        run: >-
+          python -m pytest tests/test_selection.py tests/test_scenarios.py tests/unit
+          -m "not asyncio" --cov=techscout.domain --cov-branch
+          --cov-report=term-missing --cov-report=json:domain-coverage.json
+      - name: Check statement and branch coverage separately
+        run: python scripts/check_domain_coverage.py domain-coverage.json
+      - name: Check five regression mutations
+        run: python scripts/mutation_check.py --scope smoke --report mutations-smoke.json
+      - name: Mutate model validators and price calculation
+        run: python scripts/mutation_check.py --scope models --report mutations-models.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: domain-quality
+          path: |
+            domain-coverage.json
+            mutations-smoke.json
+            mutations-models.json

@@ -1,4 +1,5 @@
 import json
+from structlog.contextvars import get_contextvars
 from uuid import UUID, NAMESPACE_URL, uuid5
 from techscout.domain.models import Candidate, ImportReport, ImportRow, Profile, Selection, SelectionItem
 from techscout.domain.errors import IdempotencyConflict
@@ -36,6 +37,23 @@ LEFT JOIN LATERAL (
 ) memory ON true
 WHERE lower(trim(md.region)) <> 'kr'
 '''
+
+
+async def consume_quota(pool, operation, source):
+    """Update a one-minute window atomically, using the database clock on every replica."""
+    return await pool.fetchrow("""
+        INSERT INTO request_quotas AS q(operation,subject,started_at,hits)
+        VALUES($1,$2,now(),1)
+        ON CONFLICT (operation,subject) DO UPDATE SET
+          hits=CASE WHEN q.started_at<=now()-interval '1 minute' THEN 1 ELSE q.hits+1 END,
+          started_at=CASE WHEN q.started_at<=now()-interval '1 minute' THEN now() ELSE q.started_at END
+        RETURNING hits, greatest(1,ceil(extract(epoch FROM started_at + interval '1 minute' - now())))::int
+    """, operation, uid(source))
+
+
+async def _audit(conn, actor_id, action, target):
+    await conn.execute("""INSERT INTO audit_events(actor_id,action,target_id,request_id)
+        VALUES ($1,$2,$3,$4)""", actor_id, action, uid(target), get_contextvars().get("request_id", "internal"))
 
 
 class PostgresRepository:
@@ -161,8 +179,29 @@ class PostgresRepository:
                 await conn.execute('INSERT INTO selection_keys(key,fingerprint,selection_id) VALUES($1,$2,$3)', key, fingerprint, uid(selection.id))
             return selection, True
 
-    async def exclude(self, model_id):
-        return await self.pool.execute('UPDATE phone_models SET is_active=false,updated_at=now() WHERE id=$1',uid(model_id)) == 'UPDATE 1'
+    async def import_stats(self):
+        return await self.pool.fetchrow("""
+            SELECT COALESCE(extract(epoch FROM now()-min(created_at)
+                       FILTER (WHERE status IN ('uploaded','processing'))),0)::float8 AS oldest,
+                   count(*) FILTER (WHERE eligible AND good) AS timely,
+                   count(*) FILTER (WHERE eligible AND NOT good) AS missed
+            FROM (
+                SELECT created_at, status,
+                       created_at >= now()-interval '30 days' AND created_at <= now()-interval '60 seconds' AS eligible,
+                       status='completed' AND coalesce(finished_at <= created_at+interval '60 seconds',false) AS good
+                FROM imports WHERE created_at >= now()-interval '30 days' OR status IN ('uploaded','processing')
+            ) jobs
+        """)
+
+    async def exclude(self, model_id, *, actor):
+        async with self.pool.acquire() as conn, conn.transaction():
+            changed = await conn.execute(
+                'UPDATE phone_models SET is_active=false,updated_at=now() WHERE id=$1', uid(model_id)
+            )
+            if changed == 'UPDATE 1':
+                await _audit(conn, uid(actor), "model_excluded", model_id)
+                return True
+            return False
 
     async def create_import(self, import_id, kind, content, file_name, actor):
         async with self.pool.acquire() as conn, conn.transaction():
@@ -170,6 +209,7 @@ class PostgresRepository:
             await conn.execute("INSERT INTO admins(id,email,password_hash) VALUES($1,$2,'environment-auth') ON CONFLICT(email) DO NOTHING", uid(actor), actor)
             actor_id = await conn.fetchval('SELECT id FROM admins WHERE email=$1',actor)
             await conn.execute('INSERT INTO imports(id,kind,file_name,file_content,uploaded_by) VALUES($1,$2,$3,$4,$5)', uid(import_id),kind,file_name,content,actor_id)
+            await _audit(conn, actor_id, "import_created", import_id)
 
     async def report(self, import_id):
         async with self.pool.acquire() as conn:
@@ -185,13 +225,21 @@ class PostgresRepository:
     async def pending(self):
         return [str(r['id']) for r in await self.pool.fetch("SELECT id FROM imports WHERE status='uploaded' ORDER BY created_at LIMIT 50")]
 
+    async def mark_import_failed(self, import_id):
+        # A concurrent delivery may have committed successfully after our rollback.
+        result = await self.pool.execute(
+            "UPDATE imports SET status='failed', finished_at=now() WHERE id=$1 AND status='uploaded'",
+            uid(import_id),
+        )
+        return result == "UPDATE 1"
+
     async def process_import(self, import_id):
         ident = uid(import_id)
         async with self.pool.acquire() as conn, conn.transaction():
             row = await conn.fetchrow('SELECT * FROM imports WHERE id=$1 FOR UPDATE',ident)
             if not row:
                 return None
-            if row['status'] == 'completed':
+            if row['status'] in {'completed', 'failed'}:
                 return await self._report(conn,ident)
             await conn.execute("UPDATE imports SET status='processing' WHERE id=$1",ident)
             candidates, reports = parse_rows(row['file_content'])

@@ -1,11 +1,60 @@
 groups:
   - name: techscout
+    interval: 5s
     rules:
       - alert: TechScoutUnavailable
-        expr: up{job="techscout"} == 0
+        expr: >-
+          up{job="techscout"} == 0
         for: 1m
         labels: {severity: critical}
+        annotations:
+          summary: "Prometheus не видит API"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutunavailable"
+      - alert: TechScoutStorageUnavailable
+        expr: >-
+          techscout_dependency_up{dependency="database"} == 0
+        for: 20s
+        labels: {severity: critical}
+        annotations:
+          summary: "Хранилище подбора недоступно"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutstorageunavailable"
       - alert: TechScoutHighErrorRate
-        expr: sum(rate(techscout_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(techscout_http_requests_total[5m])), 0.001) > 0.05
+        expr: >-
+          sum(rate(techscout_http_requests_total{route=~"/v1/.+",status=~"5.."}[5m])) / sum(rate(techscout_http_requests_total{route=~"/v1/.+",status=~"[235].."}[5m])) > 0.05
         for: 5m
         labels: {severity: warning}
+        annotations:
+          summary: "Ошибки более чем у 5 % запросов"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscouthigherrorrate"
+      - alert: TechScoutFastBurn
+        expr: >-
+          sum(rate(techscout_http_requests_total{route=~"/v1/.+",status=~"5.."}[5m])) / sum(rate(techscout_http_requests_total{route=~"/v1/.+",status=~"[235].."}[5m])) > 14.4 * 0.01 and sum(increase(techscout_http_requests_total{route=~"/v1/.+",status=~"[235].."}[5m])) >= 20
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Быстрый расход бюджета ошибок за последние 5 минут"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutfastburn"
+      - alert: TechScoutSlowSelection
+        expr: >-
+          histogram_quantile(0.95, sum by(le) (rate(techscout_http_duration_seconds_bucket{route="/v1/selections",method="POST",outcome="success"}[5m]))) > 0.3
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: "Задержка создания подборки выше 300 мс"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutslowselection"
+      - alert: TechScoutImportStalled
+        expr: >-
+          techscout_pending_oldest_seconds > 60
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Администратор ждёт результат импорта"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutimportstalled"
+      - alert: TechScoutDeadLetters
+        expr: >-
+          techscout_queue_messages{queue="dlq"} > 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Загрузка требует проверки"
+          runbook_url: "https://github.com/BreadDogee/TechScout/blob/main/docs/runbooks/alerts.md#techscoutdeadletters"

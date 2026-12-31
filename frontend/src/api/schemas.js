@@ -500,6 +500,7 @@ export const schemas = {
     "title": "ImportRow"
   },
   "Login": {
+    "additionalProperties": false,
     "properties": {
       "email": {
         "type": "string",
@@ -1634,6 +1635,7 @@ export const schemas = {
     "title": "RequestMatch"
   },
   "ResearchRequest": {
+    "additionalProperties": false,
     "properties": {
       "name": {
         "type": "string",
@@ -1775,6 +1777,7 @@ export const schemas = {
     "title": "SelectionItem"
   },
   "TextInput": {
+    "additionalProperties": false,
     "properties": {
       "text": {
         "type": "string",

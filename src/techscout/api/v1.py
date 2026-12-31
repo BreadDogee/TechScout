@@ -4,13 +4,14 @@ from typing import Annotated
 from uuid import uuid4
 
 import structlog
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from techscout.adapters.broker import Broker
 from techscout.adapters.openrouter import ProfileInterpreter
 from techscout.api.auth import admin_from_header, password_matches, token
+from techscout.api.limits import throttle
 from techscout.api.dependencies import (
     get_admin_hash,
     get_api_settings,
@@ -39,12 +40,12 @@ from techscout.services.selection import SelectionService
 router = APIRouter(prefix="/v1")
 
 
-class TextInput(BaseModel):
+class TextInput(BaseModel, extra="forbid"):
     text: str = Field(min_length=1, max_length=1000)
     default_unlimited: bool = False
 
 
-class Login(BaseModel):
+class Login(BaseModel, extra="forbid"):
     email: str = Field(max_length=254)
     password: str = Field(max_length=256)
 
@@ -55,7 +56,7 @@ class TokenResponse(BaseModel):
     expires_in: int = 900
 
 
-class ResearchRequest(BaseModel):
+class ResearchRequest(BaseModel, extra="forbid"):
     name: str = Field(min_length=3, max_length=100, pattern=r"^[\w .+()\-]+$")
 
 
@@ -104,6 +105,8 @@ async def catalog(repo: Annotated[Repository, Depends(get_repository)]):
 
 @router.post("/catalog/research", response_model=ResearchResult)
 async def research_model(
+    request: Request,
+    response: Response,
     body: ResearchRequest,
     settings: Annotated[Settings, Depends(get_api_settings)],
     repo: Annotated[Repository, Depends(get_repository)],
@@ -112,6 +115,7 @@ async def research_model(
     authorization: str | None = Header(None),
 ):
     actor = admin_from_header(settings.jwt_secret.get_secret_value(), authorization)
+    await throttle(request, response, "research", 6, actor)
     name = " ".join(body.name.split())
     if sum(character.isalnum() for character in name) < 3:
         raise HTTPException(422, "Введите название модели")
@@ -140,6 +144,7 @@ async def research_model(
 
 @router.post("/selections", status_code=201, response_model=Selection, responses={200: {"model": Selection}})
 async def create_selection(
+    request: Request,
     body: Profile,
     response: Response,
     service: Annotated[SelectionService, Depends(get_selection_service)],
@@ -152,6 +157,8 @@ async def create_selection(
     except IdempotencyConflict as e:
         raise HTTPException(409, str(e)) from e
     response.status_code = 201 if created else 200
+    if created:
+        request.app.state.metrics.selections.labels(result.status).inc()
     return result
 
 
@@ -173,10 +180,13 @@ async def get_alternatives(selection_id: str, repo: Annotated[Repository, Depend
 
 @router.post("/auth/token", response_model=TokenResponse)
 async def login(
+    request: Request,
+    response: Response,
     body: Login,
     settings: Annotated[Settings, Depends(get_api_settings)],
     admin_hash: Annotated[str, Depends(get_admin_hash)],
 ):
+    await throttle(request, response, "login", 10)
     valid = password_matches(admin_hash, body.password)
     if not valid or body.email != settings.admin_email:
         raise HTTPException(401, "Неверные данные для входа")
@@ -190,14 +200,15 @@ async def exclude(
     repo: Annotated[Repository, Depends(get_repository)],
     authorization: str | None = Header(None),
 ):
-    admin_from_header(settings.jwt_secret.get_secret_value(), authorization)
-    if not await repo.exclude(model_id):
+    actor = admin_from_header(settings.jwt_secret.get_secret_value(), authorization)
+    if not await repo.exclude(model_id, actor=actor):
         raise HTTPException(404, "Модель не найдена")
     return {"id": model_id, "is_active": False}
 
 
 @router.post("/imports", status_code=201, response_model=ImportReport, responses={202: {"model": ImportReport}})
 async def upload(
+    request: Request,
     response: Response,
     settings: Annotated[Settings, Depends(get_api_settings)],
     repo: Annotated[Repository, Depends(get_repository)],
@@ -207,6 +218,7 @@ async def upload(
     authorization: str | None = Header(None),
 ):
     actor = admin_from_header(settings.jwt_secret.get_secret_value(), authorization)
+    await throttle(request, response, "import", 20, actor)
     if kind not in {"catalog", "offers"} or not (file.filename or "").lower().endswith(".csv"):
         raise HTTPException(422, "Требуется CSV и тип catalog/offers")
     data = await file.read(MAX_BYTES + 1)

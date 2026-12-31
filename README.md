@@ -4,6 +4,8 @@
 
 [Запуск на другом компьютере](START-HERE.md)
 
+[Пояснительная записка](docs/coursework.md) · [Результаты проверок](docs/STATUS.md) · [Аудит и защита](docs/labs/09.md)
+
 ## Быстрая проверка без Docker
 
 Python 3.13: `uv sync`, `uv run python -m techscout`, затем `uv run pytest -q`. API: http://localhost:8080/docs. По умолчанию память и 24 вымышленных модели.

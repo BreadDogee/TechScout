@@ -25,10 +25,15 @@ def admin_from_header(secret: str, authorization: str | None) -> str:
     if not authorization or not authorization.startswith("Bearer ") or len(secret) < 32:
         raise HTTPException(401, "Требуется вход администратора")
     try:
-        body = jwt.decode(authorization[7:], secret, algorithms=["HS256"], audience="techscout-admin",
-                          issuer="techscout", options={"require": ["exp", "sub", "role"]})
+        verified = jwt.PyJWT().decode_complete(
+            authorization[7:], secret, algorithms=["HS256"], audience="techscout-admin",
+            issuer="techscout", options={"require": ["exp", "sub", "role"]},
+        )
     except jwt.InvalidTokenError as e:
         raise HTTPException(401, "Маркер недействителен") from e
+    body = verified["payload"]
+    if not body["sub"] or verified["header"].get("typ") != "JWT":
+        raise HTTPException(401, "Маркер недействителен")
     if body["role"] != "admin":
         raise HTTPException(403, "Недостаточно прав")
     return body["sub"]
